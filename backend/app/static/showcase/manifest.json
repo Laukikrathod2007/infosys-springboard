@@ -1,0 +1,66 @@
+{
+  "source": "ARCADE syntax test split (MICCAI 2023), not used in training",
+  "selection": "4 cases spread from the 8th to 50th percentile of Dice over 120 scanned test images",
+  "stages": [
+    "raw",
+    "prob",
+    "mask",
+    "trace",
+    "cam",
+    "compare"
+  ],
+  "cases": [
+    {
+      "id": "case1",
+      "dice": 0.874,
+      "centerline_points": 251,
+      "bifurcations": 0,
+      "lesions": 5,
+      "max_stenosis": 50.0,
+      "cad_rads": "CAD-RADS 3",
+      "lesion_xy": [
+        0.4883,
+        0.2773
+      ]
+    },
+    {
+      "id": "case2",
+      "dice": 0.838,
+      "centerline_points": 347,
+      "bifurcations": 1,
+      "lesions": 10,
+      "max_stenosis": 66.7,
+      "cad_rads": "CAD-RADS 3",
+      "lesion_xy": [
+        0.5625,
+        0.3359
+      ]
+    },
+    {
+      "id": "case3",
+      "dice": 0.796,
+      "centerline_points": 219,
+      "bifurcations": 0,
+      "lesions": 4,
+      "max_stenosis": 40.5,
+      "cad_rads": "CAD-RADS 2",
+      "lesion_xy": [
+        0.4766,
+        0.4531
+      ]
+    },
+    {
+      "id": "case4",
+      "dice": 0.755,
+      "centerline_points": 272,
+      "bifurcations": 1,
+      "lesions": 8,
+      "max_stenosis": 38.0,
+      "cad_rads": "CAD-RADS 2",
+      "lesion_xy": [
+        0.6758,
+        0.7148
+      ]
+    }
+  ]
+}

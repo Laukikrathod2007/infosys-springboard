@@ -651,8 +651,15 @@ function updateSandboxCADRADS(pct) {
     action = 'Total occlusion (100%). Urgent clinical intervention and myocardial viability testing.';
   }
 
+  // Severity scale drawn from the brand greens, warming to amber and red; text colour keeps contrast readable.
+  const scale = {
+    'CAD-RADS 0': ['#DAF1DE', '#0B2B26'], 'CAD-RADS 1': ['#8EB69B', '#051F20'], 'CAD-RADS 2': ['#235347', '#DAF1DE'],
+    'CAD-RADS 3': ['#E0A33A', '#2A1A02'], 'CAD-RADS 4': ['#D9543E', '#FFFFFF'], 'CAD-RADS 5': ['#9E2A22', '#FFFFFF'],
+  };
+  const [bg, fg] = scale[grade] || [color, '#FFFFFF'];
   pill.textContent = grade;
-  pill.style.background = color;
+  pill.style.background = bg;
+  pill.style.color = fg;
   if (severityEl) severityEl.textContent = severity;
   if (actionText) actionText.textContent = action;
 }
