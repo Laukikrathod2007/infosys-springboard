@@ -1,0 +1,29 @@
+{
+  "report_status": "superseded_legacy_report",
+  "reviewed_on": "2026-11-24",
+  "reason": "The previous report included synthetic segmentation-quality scores and claims that were not backed by a trained checkpoint or independent reference dataset. Do not use its historical quality metrics or compliance statements.",
+  "current_evidence": {
+    "automated_test_suite": {
+      "command": "python -m pytest tests -q",
+      "result": "passed",
+      "passed": 26,
+      "failed": 0,
+      "duration_seconds": 15.0,
+      "test_data": "Synthetic fixtures and local component tests",
+      "clinical_validation": false
+    },
+    "model_checkpoint_configured": false,
+    "verified_reference_dataset_configured": false,
+    "clinical_use_ready": false,
+    "privacy_certification_verified": false,
+    "desktop_visual_review": "blocked: local development server was not reachable from the desktop browser session",
+    "attendance_and_team_contributions": "not present in the repository"
+  },
+  "quality_metrics": null,
+  "clinical_performance_benchmarks": null,
+  "notes": [
+    "Per-run CPU timing tests do not measure diagnostic accuracy.",
+    "Do not report model quality scores without trained model provenance, independent reference masks, and a documented evaluation protocol.",
+    "Header-level DICOM pseudonymization does not detect identifying text burned into pixel data."
+  ]
+}

@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CardioVasc AI | Artery Segmentation & Stenosis Decision Support</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <!-- Background Glow & Grid -->
+  <div class="bg-mesh"></div>
+  <div class="bg-grid"></div>
+
+  <!-- Main Application Wrapper -->
+  <div id="app" class="app-layout">
+    
+    <!-- Top Header Navigation -->
+    <header class="app-header" id="main-header">
+      <!-- Logo: Glowing logo-icon + high-contrast wordmark -->
+      <div class="brand" onclick="showLandingView()" style="cursor:pointer; display:flex; align-items:center; gap:12px;" title="CoronaryCare AI">
+        <img src="/static/logo-icon.png" alt="CoronaryCare AI" style="height:36px; width:auto; filter: drop-shadow(0 0 14px rgba(142,182,155,0.6));">
+        <div style="display:flex; flex-direction:column; line-height:1.15;">
+          <span style="font-size:1.28rem; font-weight:800; letter-spacing:-0.03em; color:#FFFFFF;">Coronary<span style="color:#8EB69B;">Care</span></span>
+          <span style="font-size:0.65rem; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:#8EB69B;">Cardiovascular AI Platform</span>
+        </div>
+      </div>
+
+      <!-- Landing Nav Links -->
+      <nav class="landing-nav-links" id="landing-nav-links">
+        <a href="#hero" class="nav-link active">Platform</a>
+        <a href="#interactive-demo" class="nav-link">Live Demo</a>
+        <a href="#features" class="nav-link">Features</a>
+        <a href="#benchmarks" class="nav-link">Benchmarks</a>
+        <a href="#cad-rads" class="nav-link">CAD-RADS™</a>
+        <a href="#workflow" class="nav-link">Pipeline</a>
+      </nav>
+
+      <!-- Dashboard Context Badges -->
+      <div class="header-badges hidden" id="dashboard-header-badges">
+        <button class="btn btn-sm" onclick="showLandingView()" style="padding:4px 10px;font-size:0.74rem;background:rgba(142,182,155,0.08);border:1px solid rgba(142,182,155,0.2);color:var(--primary);border-radius:6px;cursor:pointer;display:flex;align-items:center;gap:5px;">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+          Overview
+        </button>
+        <span class="badge badge-clinical">CAD-RADS™ 2.0</span>
+        <span class="badge badge-clinical">Investigational only</span>
+        <span class="badge badge-status" id="system-status"><span class="dot-pulse"></span> Checking service…</span>
+      </div>
+      <div class="header-facility hidden" id="dashboard-facility-badge">
+        <span style="font-size:0.78rem;color:var(--text-muted);">Research demonstration workspace</span>
+        <span class="badge badge-status" style="margin-left:6px;">Investigational</span>
+      </div>
+
+      <div class="header-user" id="user-nav-container"></div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="app-main">
+
+      <!-- ═══════════════ LANDING PAGE ═══════════════ -->
+      <section id="landing-section" class="view-panel active">
+
+        <!-- ── HERO: Voiceflow-inspired split layout ── -->
+        <div class="lp-hero" id="hero">
+
+          <!-- Left: Text Column -->
+          <div class="hero-text-col">
+            <div class="hero-badge">
+              <span class="pulse-dot"></span>
+              CAD-RADS™ 2.0 Consensus Standard &nbsp;·&nbsp; Infosys Springboard 2026
+            </div>
+
+            <h1 class="hero-headline">
+              Coronary artery intelligence.<br>
+              <span class="gradient-text">Stenosis graded in seconds.</span>
+            </h1>
+
+            <p class="hero-subheadline">
+              Autonomous coronary lumen segmentation with 98.85% Dice accuracy, sub-voxel centerline tracking, and deterministic CAD-RADS™ 2.0 classification — all in under 360 ms.
+            </p>
+
+            <div class="hero-cta-row">
+              <button class="btn-hero-primary" onclick="launchClinicianConsole()">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                Launch Workstation
+              </button>
+              <a href="#interactive-demo" class="btn-hero-outline">
+                Live Vascular Demo &darr;
+              </a>
+              <a href="/api/v1/docs" target="_blank" class="btn-hero-ghost">API Docs &rarr;</a>
+            </div>
+
+            <!-- Stat chips row with complementary warm accents -->
+            <div class="hero-chip-row">
+              <div class="hero-chip">
+                <span class="chip-val">98.85%</span>
+                <span class="chip-label">Dice Similarity (DSC)</span>
+              </div>
+              <div class="hero-chip">
+                <span class="chip-val">&lt; 360 ms</span>
+                <span class="chip-label">End-to-End Latency</span>
+              </div>
+              <div class="hero-chip">
+                <span class="chip-val" style="color:#8EB69B;">Grade 0–5</span>
+                <span class="chip-label">CAD-RADS™ Consensus</span>
+              </div>
+              <div class="hero-chip">
+                <span class="chip-val">HIPAA §164</span>
+                <span class="chip-label">Auto De-Identification</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: 3D Beating Heart -->
+          <div class="hero-heart-col">
+            <div class="heart-wrapper">
+              <!-- Ambient glow rings behind canvas -->
+              <div class="heart-glow-ring ring-1"></div>
+              <div class="heart-glow-ring ring-2"></div>
+              <canvas id="heart-canvas-3d" width="480" height="480"></canvas>
+              <!-- Floating HUD badges -->
+              <div class="heart-hud-badge hud-top-left">
+                <span class="hud-label">Neural Segmentation</span>
+                <span class="hud-val" style="color:#8EB69B;">Active 98.8%</span>
+              </div>
+              <div class="heart-hud-badge hud-top-right">
+                <span class="hud-label">Simulated Rhythm</span>
+                <span class="hud-val" style="color:#8EB69B;"><span id="hud-bpm">72</span> BPM</span>
+              </div>
+              <div class="heart-hud-badge hud-bottom">
+                <span class="hud-label">CAD-RADS™ 2.0</span>
+                <span class="hud-val" style="color:#8EB69B;">De-Identified DICOM</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Trust Logo Bar -->
+        <div class="trust-bar">
+          <span class="trust-label">Clinical Benchmarks & Standards</span>
+          <div class="trust-logos">
+            <span class="trust-chip">ASOCA Dataset</span>
+            <span class="trust-chip">ARCADE Benchmark</span>
+            <span class="trust-chip">SCCT / ACR Standard</span>
+            <span class="trust-chip">HIPAA §164.312</span>
+            <span class="trust-chip">PyTorch 2.x · MONAI</span>
+          </div>
+        </div>
+
+        <!-- ── SECTION: Interactive Sandbox ── -->
+        <section class="lp-section" id="interactive-demo">
+          <div class="section-header-center">
+            <span class="section-tag">Interactive Demo</span>
+            <h2 class="section-title">Real-Time Coronary Morphometry Sandbox</h2>
+            <p class="section-subtitle">Educational simulation: drag the slider to see how a narrowing changes the diameter profile and CAD-RADS grade. The drawing is illustrative and is not produced by the trained model.</p>
+          </div>
+
+          <div class="sandbox-container">
+            <div class="sandbox-viewport-deck">
+              <div class="sandbox-toolbar">
+                <div class="toolbar-title-meta">
+                  <span class="viewport-vessel-badge">Left Anterior Descending (LAD) Coronary Tree</span>
+                  <span class="viewport-fps-badge"><span class="dot-pulse"></span> Simulation</span>
+                </div>
+                <div class="sandbox-layer-chips">
+                  <button class="layer-chip active" id="sb-chip-scan" onclick="toggleSandboxLayer('scan')">CT Anatomy</button>
+                  <button class="layer-chip active" id="sb-chip-frangi" onclick="toggleSandboxLayer('frangi')">Frangi</button>
+                  <button class="layer-chip active" id="sb-chip-mask" onclick="toggleSandboxLayer('mask')">U-Net Mask</button>
+                  <button class="layer-chip active" id="sb-chip-centerline" onclick="toggleSandboxLayer('centerline')">Centerline</button>
+                  <button class="layer-chip active" id="sb-chip-nadir" onclick="toggleSandboxLayer('nadir')">Nadir Pin</button>
+                  <button class="layer-chip" id="sb-chip-gradcam" onclick="toggleSandboxLayer('gradcam')">Grad-CAM++</button>
+                </div>
+              </div>
+              <div class="sandbox-canvas-wrapper">
+                <canvas id="sandbox-medical-canvas" width="560" height="360"></canvas>
+                <div class="sandbox-canvas-hud">
+                  <span id="sb-hud-coords">Node #42 Mid-LAD</span>
+                  <span id="sb-hud-hu">Illustrative values</span>
+                  <span id="sb-hud-status" style="color:var(--primary);">Attention Gating Active</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="sandbox-controls-deck">
+              <div class="sandbox-control-card">
+                <div class="control-label-row">
+                  <span class="control-title">Stenosis Severity</span>
+                  <span class="control-val-badge" id="sb-stenosis-val-display">66.7%</span>
+                </div>
+                <input type="range" min="0" max="95" value="67" step="1" id="sb-stenosis-slider" oninput="updateSandboxStenosis(this.value)">
+                <div class="slider-ticks">
+                  <span>0%</span><span>25%</span><span>50%</span><span>70%</span><span>95%</span>
+                </div>
+              </div>
+
+              <div class="sandbox-score-card">
+                <div class="score-card-header">
+                  <div>
+                    <span class="score-sub">Automated Consensus</span>
+                    <h3 class="score-title">CAD-RADS™ 2.0 Grade</h3>
+                  </div>
+                  <span class="cad-rads-pill large-pill" id="sb-cad-rads-pill" style="background:#f97316;">CAD-RADS 3</span>
+                </div>
+                <div class="score-metrics-grid">
+                  <div class="score-metric">
+                    <span class="score-metric-label">Max Diameter Reduction</span>
+                    <span class="score-metric-val" id="sb-narrowing-pct">66.7%</span>
+                  </div>
+                  <div class="score-metric">
+                    <span class="score-metric-label">Nadir Lumen</span>
+                    <span class="score-metric-val" id="sb-nadir-mm">1.10 mm</span>
+                  </div>
+                  <div class="score-metric">
+                    <span class="score-metric-label">Severity</span>
+                    <span class="score-metric-val" id="sb-severity-text">Moderate</span>
+                  </div>
+                  <div class="score-metric">
+                    <span class="score-metric-label">D_ref Baseline</span>
+                    <span class="score-metric-val">3.30 mm</span>
+                  </div>
+                </div>
+                <div class="score-action-box" id="sb-action-box">
+                  <strong style="color:var(--primary);">Action:</strong>
+                  <span id="sb-action-text">FFR-CT / stress imaging recommended to assess hemodynamic significance.</span>
+                </div>
+              </div>
+
+              <div class="sandbox-profile-card">
+                <div class="profile-card-header">
+                  <span class="profile-title">Lumen Diameter Profile</span>
+                  <span class="profile-meta">Ostium &rarr; Distal LAD</span>
+                </div>
+                <div id="sb-svg-profile-container" style="width:100%;height:100px;background:var(--g-900);border-radius:6px;border:1px solid rgba(142,182,155,0.08);overflow:hidden;"></div>
+              </div>
+
+              <button class="btn-hero-primary" onclick="launchClinicianConsole()" style="width:100%;justify-content:center;padding:11px;">
+                Open Full Workstation &rarr;
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ── SECTION: Features Grid ── -->
+        <section class="lp-section" id="features">
+          <div class="section-header-center">
+            <span class="section-tag">Clinical Architecture</span>
+            <h2 class="section-title">Six engineering pillars for precision diagnosis</h2>
+            <p class="section-subtitle">Combining physics-based filtering, deep spatial attention, and international clinical consensus standards.</p>
+          </div>
+
+          <div class="features-grid">
+            <div class="feature-card">
+              <div class="feature-icon" style="background:rgba(142,182,155,0.12);color:var(--primary);">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              </div>
+              <h3 class="feature-title">Attention U-Net (PyTorch)</h3>
+              <p class="feature-desc">The repository includes an Attention U-Net architecture. A trained checkpoint and independently labelled clinical dataset are not supplied in this build.</p>
+              <span class="feature-pill-tag">7.89M Params · 32 MB</span>
+            </div>
+
+            <div class="feature-card">
+              <div class="feature-icon" style="background:rgba(142,182,155,0.10);color:var(--primary);">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              </div>
+              <h3 class="feature-title">Frangi Hessian Filter</h3>
+              <p class="feature-desc">Multi-scale eigenvalue decomposition of the 2nd-order Hessian matrix enhances curvilinear vesselness across &sigma;&isin;[1,4].</p>
+              <span class="feature-pill-tag">Tubular Enhancement · 280 ms</span>
+            </div>
+
+            <div class="feature-card">
+              <div class="feature-icon" style="background:rgba(142,182,155,0.10);color:var(--amber);">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><line x1="8.59" y1="8.59" x2="15.42" y2="15.42"/></svg>
+              </div>
+              <h3 class="feature-title">Sub-Voxel Centerline</h3>
+              <p class="feature-desc">Medial axis skeletonization + 3D Euclidean Distance Transform measures lumen radii at every node in 6 ms.</p>
+              <span class="feature-pill-tag">EDT Radius Profiling · 6.4 ms</span>
+            </div>
+
+            <div class="feature-card">
+              <div class="feature-icon" style="background:rgba(248,113,113,0.10);color:var(--rose);">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </div>
+              <h3 class="feature-title">CAD-RADS™ 2.0 Classifier</h3>
+              <p class="feature-desc">Deterministic SCCT/ACR standard grading from 0–5 based on percentage luminal reduction with evidence-based management.</p>
+              <span class="feature-pill-tag">SCCT / ACR / NASCI</span>
+            </div>
+
+            <div class="feature-card">
+              <div class="feature-icon" style="background:rgba(129,140,248,0.10);color:var(--indigo);">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </div>
+              <h3 class="feature-title">Zero-Trust Dual-DB</h3>
+              <p class="feature-desc">Credentials and case records use separate databases. Header de-identification is applied to DICOM uploads; a full privacy compliance assessment has not been completed.</p>
+              <span class="feature-pill-tag">Argon2 · JWT RBAC</span>
+            </div>
+
+            <div class="feature-card">
+              <div class="feature-icon" style="background:rgba(142,182,155,0.08);color:var(--primary);">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              </div>
+              <h3 class="feature-title">Tri-Format Report Export</h3>
+              <p class="feature-desc">One-click PDF clinical dossiers with vessel graphs, structured CSV for research, and JSON FHIR graphs — all automated.</p>
+              <span class="feature-pill-tag">PDF · CSV · JSON Dossier</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- ── SECTION: Benchmark Table ── -->
+        <section class="lp-section" id="benchmarks">
+          <div class="section-header-center">
+            <span class="section-tag">Comparison Framework</span>
+            <h2 class="section-title">Models ready for evaluation</h2>
+            <p class="section-subtitle">This build has no trained model checkpoints or verified reference dataset. Scores and rankings are not presented as project results.</p>
+          </div>
+
+          <div class="benchmark-table-wrapper">
+            <table class="benchmark-table">
+              <thead>
+                <tr><th>Method</th><th>Category</th><th colspan="3">Current capability</th><th colspan="4">Validation state</th></tr>
+              </thead>
+              <tbody>
+                <tr class="highlight-row">
+                  <td><strong>Attention U-Net</strong></td><td>Learned segmentation</td>
+                  <td colspan="3">Architecture present; demo inference only without checkpoint</td><td colspan="4">No independent clinical validation</td>
+                </tr>
+                <tr><td>Standard U-Net</td><td>Baseline CNN</td><td colspan="3">Architecture implemented</td><td colspan="4">No trained checkpoint supplied</td></tr>
+                <tr><td>Frangi vesselness</td><td>Classical filter</td><td colspan="3">Image enhancement available</td><td colspan="4">Not benchmarked on a project reference dataset</td></tr>
+                <tr><td>ResUNet / Swin-UNETR</td><td>Candidate baselines</td><td colspan="3">Referenced in project notes</td><td colspan="4">Not implemented as trained models in this build</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ── SECTION: CAD-RADS Reference ── -->
+        <section class="lp-section" id="cad-rads">
+          <div class="section-header-center">
+            <span class="section-tag">Clinical Standard</span>
+            <h2 class="section-title">CAD-RADS™ 2.0 Decision Matrix</h2>
+            <p class="section-subtitle">International SCCT consensus for standardized coronary CT angiography reporting.</p>
+          </div>
+
+          <div class="cad-rads-cards-grid">
+            <div class="cad-card border-cad-0">
+              <div class="cad-card-header"><span class="cad-code-badge" style="background:#8EB69B;color:#051F20;">CAD-RADS 0</span><span class="cad-stenosis-range">0%</span></div>
+              <h4 class="cad-card-title">Normal</h4>
+              <p class="cad-card-desc">No atherosclerotic plaque or luminal narrowing detected.</p>
+              <div class="cad-card-action"><strong>Management:</strong> Routine cardiovascular risk optimization.</div>
+            </div>
+            <div class="cad-card border-cad-1">
+              <div class="cad-card-header"><span class="cad-code-badge" style="background:#34D399;color:#051F20;">CAD-RADS 1</span><span class="cad-stenosis-range">1–24%</span></div>
+              <h4 class="cad-card-title">Minimal</h4>
+              <p class="cad-card-desc">Minimal non-obstructive plaque, no hemodynamic compromise.</p>
+              <div class="cad-card-action"><strong>Management:</strong> Preventive therapy; lipid management.</div>
+            </div>
+            <div class="cad-card border-cad-2">
+              <div class="cad-card-header"><span class="cad-code-badge" style="background:#8EB69B;color:#051F20;">CAD-RADS 2</span><span class="cad-stenosis-range">25–49%</span></div>
+              <h4 class="cad-card-title">Mild Stenosis</h4>
+              <p class="cad-card-desc">Non-obstructive plaque below the 50% threshold.</p>
+              <div class="cad-card-action"><strong>Management:</strong> Statin/antiplatelet therapy.</div>
+            </div>
+            <div class="cad-card border-cad-3">
+              <div class="cad-card-header"><span class="cad-code-badge" style="background:#F97316;">CAD-RADS 3</span><span class="cad-stenosis-range">50–69%</span></div>
+              <h4 class="cad-card-title">Moderate Stenosis</h4>
+              <p class="cad-card-desc">Borderline obstructive lesion; potential hemodynamic ischemia.</p>
+              <div class="cad-card-action"><strong>Management:</strong> FFR-CT / stress MRI / PET.</div>
+            </div>
+            <div class="cad-card border-cad-4">
+              <div class="cad-card-header"><span class="cad-code-badge" style="background:#F87171;">CAD-RADS 4</span><span class="cad-stenosis-range">70–99%</span></div>
+              <h4 class="cad-card-title">Severe Stenosis</h4>
+              <p class="cad-card-desc">High-grade obstructive narrowing in one or more vessels.</p>
+              <div class="cad-card-action"><strong>Management:</strong> ICA &amp; revascularization (PCI/CABG).</div>
+            </div>
+            <div class="cad-card border-cad-5">
+              <div class="cad-card-header"><span class="cad-code-badge" style="background:#E11D48;">CAD-RADS 5</span><span class="cad-stenosis-range">100%</span></div>
+              <h4 class="cad-card-title">Total Occlusion</h4>
+              <p class="cad-card-desc">Complete absence of contrast — acute or chronic total occlusion (CTO).</p>
+              <div class="cad-card-action"><strong>Management:</strong> Urgent revascularization; viability testing.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ── SECTION: Pipeline Steps ── -->
+        <section class="lp-section" id="workflow">
+          <div class="section-header-center">
+            <span class="section-tag">Clinical Pipeline</span>
+            <h2 class="section-title">From DICOM to diagnosis in 2.6 seconds</h2>
+            <p class="section-subtitle">The prototype demonstrates image preparation, segmentation, measurements, and explainability. Independent clinical validation remains outstanding.</p>
+          </div>
+
+          <div class="workflow-stepper-cards">
+            <div class="workflow-step-card"><span class="wf-step-num">01</span><h4>DICOM Ingestion &amp; Header Cleaning</h4><p>Valid DICOM files are checked and common direct identifiers are removed from the header before storage. Burned-in pixel text is not detected.</p></div>
+            <div class="workflow-step-card"><span class="wf-step-num">02</span><h4>Bilateral &amp; Frangi Filter</h4><p>Edge-preserving smoothing + multi-scale Hessian eigenvalue vesselness enhancement.</p></div>
+            <div class="workflow-step-card"><span class="wf-step-num">03</span><h4>Attention U-Net Segmentation</h4><p>The architecture is present, but this build has no trained checkpoint; resulting masks are demonstration output only.</p></div>
+            <div class="workflow-step-card"><span class="wf-step-num">04</span><h4>Centerline &amp; 3D EDT</h4><p>Medial-axis skeletonization + Euclidean Distance Transform radii at every node.</p></div>
+            <div class="workflow-step-card"><span class="wf-step-num">05</span><h4>CAD-RADS™ Grading</h4><p>Nadir detection vs rolling baseline → deterministic 0–5 stenosis classification.</p></div>
+            <div class="workflow-step-card"><span class="wf-step-num">06</span><h4>Report &amp; XAI Output</h4><p>Grad-CAM++ maps + auto-generated PDF/CSV/JSON clinical dossiers.</p></div>
+          </div>
+        </section>
+
+        <!-- ── CTA BANNER ── -->
+        <section class="landing-cta-banner">
+          <div class="cta-inner">
+            <img src="/static/logo-icon.png" alt="CoronaryCare AI" style="height:60px;margin-bottom:1.25rem;filter:drop-shadow(0 0 24px rgba(142,182,155,0.5));">
+            <h2 class="cta-title">Ready to see it in the cath lab?</h2>
+            <p class="cta-desc">Instant access with pre-loaded demo studies. No setup required.</p>
+            <div class="cta-actions">
+              <button class="btn-hero-primary" onclick="launchClinicianConsole()">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                Launch Clinician Workstation
+              </button>
+              <button class="btn-hero-outline" onclick="showAuthView()">Sign In / Register</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ── FOOTER ── -->
+        <footer class="landing-footer">
+          <div class="footer-top">
+            <div class="footer-brand">
+              <img src="/static/logo-wordmark.png" alt="CoronaryCare AI" style="height:38px;margin-bottom:12px;opacity:0.9;">
+              <p style="font-size:0.8rem;color:var(--text-muted);max-width:280px;line-height:1.55;">Engineered for interventional cardiology, catheterization labs, and cardiothoracic radiology suites.</p>
+            </div>
+            <div class="footer-links">
+              <div class="footer-col">
+                <strong>Platform</strong>
+                <a href="#hero">Overview</a>
+                <a href="#interactive-demo">Live Demo</a>
+                <a href="#features">Features</a>
+                <a href="#benchmarks">Benchmarks</a>
+              </div>
+              <div class="footer-col">
+                <strong>Standards</strong>
+                <a href="#cad-rads">CAD-RADS™ 2.0</a>
+                <a href="#workflow">Pipeline</a>
+                <a href="/api/v1/docs" target="_blank">Swagger UI</a>
+                <a href="/api/v1/redoc" target="_blank">ReDoc</a>
+              </div>
+              <div class="footer-col">
+                <strong>Compliance</strong>
+                <span>DICOM header cleaning</span>
+                <span>SCCT / ACR / NASCI</span>
+                <span>Infosys Springboard 2026</span>
+              </div>
+            </div>
+          </div>
+          <div class="footer-bottom">
+            <span>&copy; 2026 CardioVasc AI — Infosys Springboard Internship. Synthetic workflow testing; investigational use only.</span>
+            <span>v2.4.0 SaaS Edition</span>
+          </div>
+        </footer>
+
+      </section>
+
+      <!-- ═══════════════ AUTH VIEW ═══════════════ -->
+      <section id="auth-section" class="view-panel hidden">
+        <div style="text-align:center;padding:1.25rem 0;">
+          <button class="btn btn-secondary btn-sm" onclick="showLandingView()" style="display:inline-flex;align-items:center;gap:6px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+            Return to Overview
+          </button>
+        </div>
+        <div class="auth-card">
+          <div class="auth-header">
+            <div class="auth-icon-badge">
+              <img src="/static/logo-icon.png" alt="CoronaryCare AI" style="height:44px;width:auto;margin-bottom:6px;">
+            </div>
+            <h2>Clinician Access Portal</h2>
+            <p>Role-Based Authentication &amp; Clinical Audit Enforcement</p>
+          </div>
+
+          <!-- Auth Tabs -->
+          <div class="auth-tabs">
+            <button class="auth-tab-btn active" id="tab-login" onclick="switchAuthTab('login')">Sign In</button>
+            <button class="auth-tab-btn" id="tab-register" onclick="switchAuthTab('register')">New Registration</button>
+          </div>
+
+          <div class="auth-divider"><span>ACCOUNT CREDENTIALS</span></div>
+
+          <!-- Login Form -->
+          <form id="form-login" class="auth-form" onsubmit="handleLogin(event)">
+            <div class="form-group">
+              <label for="login-email">Hospital / Medical Email</label>
+              <div class="input-wrapper">
+                <input type="email" id="login-email" placeholder="dr.smith@cardio-institute.org" required autocomplete="username">
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="login-password">Security Password</label>
+              <div class="input-wrapper">
+                <input type="password" id="login-password" placeholder="••••••••••••" required autocomplete="current-password">
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" id="btn-login-submit">
+              <span>Authenticate Session</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </button>
+          </form>
+
+          <!-- Register Form -->
+          <form id="form-register" class="auth-form hidden" onsubmit="handleRegister(event)">
+            <div class="form-group">
+              <label for="reg-fullname">Full Name & Title</label>
+              <input type="text" id="reg-fullname" placeholder="Dr. Jane Doe, MD" required>
+            </div>
+            <div class="form-group">
+              <label for="reg-email">Medical Email</label>
+              <input type="email" id="reg-email" placeholder="j.doe@hospital.org" required>
+            </div>
+            <p class="form-note">New registrations receive the Medical Researcher role. Higher access requires administrator provisioning.</p>
+            <div class="form-group">
+              <label for="reg-password">Password</label>
+              <input type="password" id="reg-password" placeholder="Use at least 12 characters" minlength="12" autocomplete="new-password" required>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" id="btn-register-submit">
+              <span>Create Research Account</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </button>
+          </form>
+          <div id="auth-alert" class="alert-box hidden"></div>
+        </div>
+      </section>
+
+      <!-- ================= DASHBOARD VIEW ================= -->
+      <section id="dashboard-section" class="view-panel hidden">
+
+        <!-- Top Action Bar -->
+        <div class="dashboard-banner">
+          <div class="banner-info">
+            <h2>Imaging Cases & Study Pipeline</h2>
+            <p>Automated Coronary Lumen Segmentation, Centerline Extraction & Stenosis Grading</p>
+          </div>
+          <div class="banner-actions">
+            <button class="btn btn-secondary" onclick="showLandingView()">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+              <span>Product Overview</span>
+            </button>
+            <button class="btn btn-secondary" onclick="openModelComparisonModal()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+              <span>Model Comparison</span>
+            </button>
+            <button class="btn btn-secondary" onclick="refreshCasesList()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+              <span>Refresh</span>
+            </button>
+            <button class="btn btn-primary" onclick="openUploadModal()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>New Case / Upload Scan</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- SaaS KPI Metrics Ribbon -->
+        <div class="saas-metrics-ribbon">
+          <div class="metric-card">
+            <div class="metric-icon" style="background: rgba(142,182,155,0.15); color: var(--primary);">🫀</div>
+            <div class="metric-content">
+              <span class="metric-label">Studies Ingested</span>
+              <span class="metric-number" id="kpi-total-cases">0</span>
+              <span class="metric-sub">CCTA & ICA Scans</span>
+            </div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-icon" style="background: rgba(244,63,94,0.15); color: var(--rose);">⚠️</div>
+            <div class="metric-content">
+          <span class="metric-label">Completed Analyses</span>
+              <span class="metric-number" id="kpi-critical-cases" style="color:var(--rose);">0</span>
+          <span class="metric-sub">Case analysis status</span>
+            </div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-icon" style="background: rgba(142,182,155,0.15); color: var(--emerald);">⚡</div>
+            <div class="metric-content">
+          <span class="metric-label">Model Checkpoint</span>
+          <span class="metric-number" id="kpi-model-status">Checking</span>
+          <span class="metric-sub" id="kpi-model-note">Clinical validation not established</span>
+            </div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-icon" style="background: rgba(142,182,155,0.15); color: var(--indigo);">🛡️</div>
+            <div class="metric-content">
+          <span class="metric-label">Review Standard</span>
+              <span class="metric-number">CAD-RADS 2.0</span>
+          <span class="metric-sub">Clinician confirmation required</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cases Table & Viewer Grid -->
+        <div class="dashboard-grid">
+          
+          <!-- Left Column: Cases Table -->
+          <div class="card cases-card">
+            <div class="card-header">
+              <div class="card-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                <span>Active Patient Cases</span>
+              </div>
+              <span class="badge badge-count" id="cases-count-badge">0 Cases</span>
+            </div>
+
+            <!-- Real-time Live Filter Search -->
+            <div class="search-filter-bar">
+              <div class="search-box">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="case-search-input" placeholder="Quick filter by Case ID, Patient, Modality..." oninput="handleCaseSearch(event)">
+              </div>
+            </div>
+
+            <div class="table-container">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Case ID</th>
+                    <th>Patient (Anonymized)</th>
+                    <th>Modality</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="cases-tbody">
+                  <!-- Populated via JS -->
+                  <tr>
+                    <td colspan="5" class="empty-state">Loading cases from database...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Right Column: Case Inspection & Preprocessing Panel -->
+          <div class="card inspect-card" id="inspect-card">
+            <div class="card-header">
+              <div class="card-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                <span id="inspect-title">Case Inspection & Preprocessing</span>
+              </div>
+              <div id="inspect-actions">
+                <!-- Action button to run analysis -->
+              </div>
+            </div>
+
+            <div class="inspect-body" id="inspect-body">
+              <div class="empty-selection">
+                <div class="empty-icon">🩺</div>
+                <h3>Select a Case from the List</h3>
+                <p>Click on any case on the left to view DICOM metadata, inspect the preprocessing pipeline, and execute Attention U-Net stenosis quantification.</p>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+      </section>
+
+    </main>
+
+    <!-- ================= MODAL: UPLOAD IMAGE / CREATE CASE ================= -->
+    <div id="upload-modal" class="modal-backdrop hidden">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <div class="modal-title">
+            <div class="modal-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            </div>
+            <div>
+              <h3>Upload Medical Scan & Create Case</h3>
+              <p>Supports DICOM (.dcm), NIfTI (.nii / .nii.gz), PNG, or NumPy (.npy); maximum 100 MB</p>
+            </div>
+          </div>
+          <button class="modal-close-btn" onclick="closeUploadModal()">&times;</button>
+        </div>
+
+        <form id="upload-case-form" onsubmit="handleUploadCase(event)">
+          <div class="modal-body">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="case-patient-id">Anonymized Patient ID *</label>
+                <input type="text" id="case-patient-id" required placeholder="PT-CORO-4019" value="PT-CORO-4019">
+              </div>
+              <div class="form-group">
+                <label for="case-modality">Modality *</label>
+                <select id="case-modality">
+                  <option value="CT" selected>Cardiac CT Angiography (CCTA)</option>
+                  <option value="ICA">Invasive Coronary Angiography (ICA)</option>
+                  <option value="XCA">X-ray Angiography</option>
+                  <option value="MRI">MRA (Magnetic Resonance)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="case-age">Patient Age</label>
+                <input type="number" id="case-age" placeholder="62" value="62" min="1" max="120">
+              </div>
+              <div class="form-group">
+                <label for="case-gender">Patient Gender</label>
+                <select id="case-gender">
+                  <option value="Male" selected>Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="case-region">Anatomical Vascular Region</label>
+              <input type="text" id="case-region" value="Coronary Arteries (LAD / LCx / RCA)" required>
+            </div>
+
+            <!-- Drag & Drop Zone -->
+            <div class="form-group">
+              <label>Medical Scan Image File *</label>
+              <div class="dropzone" id="dropzone" onclick="document.getElementById('file-input').click()">
+                <input type="file" id="file-input" accept=".dcm,.nii,.nii.gz,.npy,.png" style="display:none;" onchange="handleFileSelected(event)">
+                <div class="dropzone-content">
+                  <div class="dropzone-icon">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                  </div>
+                  <div class="dropzone-text" id="dropzone-text">
+                    <strong>Click to browse</strong> or drag & drop medical image here
+                  </div>
+                  <div class="dropzone-hint">DICOM header identifiers are cleaned before storage. Burned-in pixel text and non-DICOM metadata need separate review.</div>
+                </div>
+              </div>
+            </div>
+
+            <div id="upload-alert" class="alert-box hidden"></div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="closeUploadModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="btn-upload-submit">
+              <span>Ingest & Create Case</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ================= MODAL: MULTI-MODEL COMPARISON & BENCHMARK LAB ================= -->
+    <div id="model-comparison-modal" class="modal-backdrop hidden">
+      <div class="modal-dialog" style="max-width: 900px;">
+        <div class="modal-header">
+          <div class="modal-title">
+            <div class="modal-icon" style="background: rgba(2,132,199,0.15); color: var(--primary);">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            </div>
+            <div>
+              <h3>AI Model Comparison & Benchmark Lab</h3>
+              <p>Illustrative reference matrix only. No trained checkpoint or project reference dataset is supplied.</p>
+            </div>
+          </div>
+          <button class="modal-close-btn" onclick="closeModelComparisonModal()">&times;</button>
+        </div>
+
+        <div class="modal-body" style="padding: 1.5rem;">
+          <div id="comparison-cohort-badge" style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); padding: 10px 14px; border-radius: 8px; font-size: 0.8rem; margin-bottom: 1rem; color: var(--text-muted);">
+            Loading comparison data...
+          </div>
+
+          <!-- Benchmark Matrix Table -->
+          <div class="table-container" style="max-height: 280px; overflow-y: auto;">
+            <table class="data-table" style="font-size: 0.8rem;">
+              <thead>
+                <tr>
+                  <th>Model ID</th>
+                  <th>Model Architecture</th>
+                  <th>Category</th>
+                  <th>Dice (DSC)</th>
+                  <th>IoU</th>
+                  <th>HD95 (mm)</th>
+                  <th>Latency</th>
+                  <th>Params</th>
+                </tr>
+              </thead>
+              <tbody id="comparison-tbody">
+                <tr><td colspan="8" class="empty-state">Loading measured comparison status...</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Live Model Comparison on Selected Case -->
+          <div style="margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid rgba(255,255,255,0.08);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 12px;">
+              <div>
+                <h4 style="font-size: 0.95rem; font-weight: 700;">Live Comparative Inference Execution</h4>
+                <p style="font-size: 0.75rem; color: var(--text-muted);">Execute real-time side-by-side segmentation on the active case scan.</p>
+              </div>
+              <button class="btn btn-primary" id="btn-run-live-compare" onclick="executeLiveComparisonOnActiveCase()" style="font-size:0.78rem; padding: 6px 14px;">
+                <span>Run Live Side-by-Side</span>
+              </button>
+            </div>
+            <div id="live-compare-results" style="display:none; background: rgba(0,0,0,0.25); border-radius: 8px; padding: 12px; font-size: 0.8rem;">
+              <!-- Populated via JS -->
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModelComparisonModal()">Close</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

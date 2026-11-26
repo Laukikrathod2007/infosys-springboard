@@ -1,0 +1,25 @@
+[project]
+name = "cardiovasc-ai"
+version = "1.0.0"
+description = "CoronaryCare AI - Artery Segmentation, Centerline Extraction, and CAD-RADS 2.0 Stenosis Platform"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+exclude = [".verification", "data", "logs", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.11"
+explicit_package_bases = true
+ignore_missing_imports = true
+check_untyped_defs = false
+exclude = ["^tests/", "^scripts/", "^\\.verification/"]

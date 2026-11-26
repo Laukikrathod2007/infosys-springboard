@@ -1,0 +1,54 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Databases & Runtime Data
+*.db
+*.sqlite
+*.sqlite3
+.env
+arcade.zip
+data/uploads/
+data/reports/
+logs/
+
+# Caches & Verification Artifacts
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.verification/
+.taste-skill/
+.gstack/
+
+# Temporary Screenshots
+hero_render.png
+hero_v2.png
+hero_v3.png
+hero_v4.png
+full_page.png
+sandbox_render.png
+swatch_auth.png
+swatch_dashboard.png
+swatch_hero.png
+swatch_hero_fixed.png
+final_auth.png
+final_hero.png
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+
+data/overlays/
+
+# Submission documents and internal logs (kept locally, not part of the code repo)
+*.docx
+*.pptx
+*.pdf
+DEVELOPMENT_LOG.md
+PROJECT_PROGRESS_REPORT.md
+ai_engine/weights/attention_unet_baseline.pth

@@ -1,0 +1,112 @@
+"""
+Automated Test Suite: API Endpoint Functional Verification (Mentor Task 6)
+Validates all core REST API endpoints:
+- System Health & Telemetry
+- Clinician Authentication & Token Issuance
+- Case Ingestion & Retrieval
+- AI Pipeline Execution
+- Multi-Model Benchmarks
+- Automated Clinical Report Exports (PDF, CSV, JSON)
+"""
+
+import pytest
+from fastapi.testclient import TestClient
+from backend.app.main import app
+from dicom_factory import make_test_dicom_bytes
+
+client = TestClient(app)
+
+@pytest.fixture(scope="module")
+def auth_headers():
+    """Authenticates demo clinician and yields valid Bearer token headers."""
+    response = client.post(
+        "/api/v1/auth/login",
+        data={"username": "dr.laukik@cardio.ai", "password": "Password123!"}
+    )
+    assert response.status_code == 200, f"Login failed: {response.text}"
+    token = response.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+def test_system_health():
+    """Verify hardware telemetry and active model statuses."""
+    response = client.get("/api/v1/health")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "healthy"
+    assert "active_models" in data
+    assert any(m["model_name"] == "Attention-UNet-v1.0" for m in data["active_models"])
+
+def test_auth_login_invalid():
+    """Verify rejection of invalid credentials."""
+    response = client.post(
+        "/api/v1/auth/login",
+        data={"username": "dr.laukik@cardio.ai", "password": "WrongPassword!"}
+    )
+    assert response.status_code == 401
+
+def test_auth_me(auth_headers):
+    """Verify token validation and clinician session profile."""
+    response = client.get("/api/v1/auth/me", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["email"] == "dr.laukik@cardio.ai"
+    assert data["role"] == "radiologist"
+
+def test_list_cases(auth_headers):
+    """Verify case listing endpoint."""
+    response = client.get("/api/v1/cases", headers=auth_headers)
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)
+
+def test_model_comparison_benchmark(auth_headers):
+    """Verify multi-model comparison matrix retrieval (Mentor Task 4)."""
+    response = client.get("/api/v1/analysis/comparison", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert "dataset_summary" in data
+    assert "models" in data
+    assert len(data["models"]) >= 3
+    assert data["dataset_summary"]["status"] == "not_measured"
+    assert all(model["dice_similarity_coefficient"] is None for model in data["models"])
+
+def test_e2e_case_ingest_analysis_and_export(auth_headers):
+    """Executes upload -> analysis -> report exports (PDF/CSV/JSON)."""
+    # 1. Ingest Case
+    test_file_content = make_test_dicom_bytes()
+    files = {"file": ("test_slice.dcm", test_file_content, "application/octet-stream")}
+    data = {
+        "patient_id": "PT-TEST-API-9901",
+        "age": 58,
+        "gender": "Male",
+        "imaging_modality": "CT",
+        "anatomical_region": "Coronary Arteries (LAD)"
+    }
+    create_res = client.post("/api/v1/cases/upload", data=data, files=files, headers=auth_headers)
+    assert create_res.status_code == 201
+    case_uid = create_res.json()["case_uid"]
+
+    # 2. Run Analysis
+    run_res = client.post(f"/api/v1/analysis/run/{case_uid}", headers=auth_headers)
+    assert run_res.status_code == 200
+    analysis = run_res.json()
+    assert "cad_rads_grade" in analysis
+    assert "max_stenosis_percentage" in analysis
+
+    # 3. Export JSON Report
+    json_res = client.get(f"/api/v1/reports/json/{case_uid}", headers=auth_headers)
+    assert json_res.status_code == 200
+    json_data = json_res.json()
+    assert json_data["case_uid"] == case_uid
+    assert "regulatory_disclaimer" in json_data
+
+    # 4. Export CSV Report
+    csv_res = client.get(f"/api/v1/reports/csv/{case_uid}", headers=auth_headers)
+    assert csv_res.status_code == 200
+    assert "text/csv" in csv_res.headers["content-type"]
+    assert "lesion_id,centerline_index" in csv_res.text
+
+    # 5. Export PDF Report (Mentor Task 3)
+    pdf_res = client.get(f"/api/v1/reports/pdf/{case_uid}", headers=auth_headers)
+    assert pdf_res.status_code == 200
+    assert "application/pdf" in pdf_res.headers["content-type"]
+    assert pdf_res.content.startswith(b"%PDF-"), "Generated content is not a valid PDF file"

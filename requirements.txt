@@ -1,0 +1,28 @@
+# Runtime dependencies for the API service (see requirements-dev.txt for tests and tooling).
+# Install the CPU build of PyTorch first for small images:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+fastapi>=0.115.0,<1.0
+uvicorn[standard]>=0.30.0
+gunicorn>=22.0.0
+pydantic>=2.6.0
+pydantic-settings>=2.2.0
+
+sqlalchemy>=2.0.25
+python-jose[cryptography]>=3.3.0
+passlib>=1.7.4
+bcrypt>=4.0.1,<5
+python-multipart>=0.0.9
+
+torch>=2.2.0
+numpy>=1.26.0
+scipy>=1.12.0
+scikit-image>=0.22.0
+networkx>=3.2.1
+matplotlib>=3.8.3
+
+pydicom>=2.4.4
+nibabel>=5.2.1
+opencv-python-headless>=4.9.0
+
+reportlab>=4.1.0

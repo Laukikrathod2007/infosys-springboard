@@ -1,0 +1,33 @@
+{
+  "evaluated_at": "2026-11-26T13:29:48.326883+00:00",
+  "dataset": "ARCADE (MICCAI 2023) syntax task",
+  "split": "test",
+  "images_evaluated": 300,
+  "image_size": 256,
+  "threshold": 0.45,
+  "checkpoint": "ai_engine\\weights\\attention_unet_arcade.pth",
+  "checkpoint_sha256": "981ca890e6906a562a9e50c5fcec32b7fc1d1ea814932183b9b38ab7b4c1bc5f",
+  "metrics": {
+    "dice": {
+      "mean": 0.7335,
+      "std": 0.127,
+      "median": 0.7603
+    },
+    "iou": {
+      "mean": 0.5936,
+      "std": 0.1458,
+      "median": 0.6133
+    },
+    "precision": {
+      "mean": 0.7723,
+      "std": 0.1564,
+      "median": 0.8072
+    },
+    "recall": {
+      "mean": 0.7202,
+      "std": 0.1385,
+      "median": 0.7443
+    }
+  },
+  "caveat": "2D vessel-segmentation overlap on X-ray angiography. Not a clinical stenosis-grading validation."
+}
