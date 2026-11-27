@@ -19,10 +19,26 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from scipy import ndimage
 
 from ai_engine.models.attention_unet import AttentionUNet
 from ai_engine.preprocessing.arcade_preprocess import prepare_model_input
 from scripts.train_arcade_unet import ArcadeCocoSegmentationDataset
+
+
+def surface_distances(pred: np.ndarray, gt: np.ndarray):
+    """
+    Symmetric boundary distances in pixels (256-space). Returns (hausdorff, hd95, average surface distance),
+    or None when either mask is empty.
+    """
+    if not pred.any() or not gt.any():
+        return None
+    pred_edge = pred & ~ndimage.binary_erosion(pred)
+    gt_edge = gt & ~ndimage.binary_erosion(gt)
+    to_gt = ndimage.distance_transform_edt(~gt_edge)[pred_edge]
+    to_pred = ndimage.distance_transform_edt(~pred_edge)[gt_edge]
+    both = np.concatenate([to_gt, to_pred])
+    return float(both.max()), float(np.percentile(both, 95)), float(both.mean())
 
 
 def sha256_of(path: Path) -> str:
@@ -80,15 +96,22 @@ def main() -> None:
             union = float(np.logical_or(pred, gt).sum())
             if g_sum == 0 and p_sum == 0:
                 continue  # empty image, empty prediction: no information
-            per_image.append({
+            tn = float(np.logical_and(~pred, ~gt).sum())
+            row = {
                 "dice": (2 * inter + 1e-7) / (p_sum + g_sum + 1e-7),
                 "iou": (inter + 1e-7) / (union + 1e-7),
                 "precision": (inter + 1e-7) / (p_sum + 1e-7),
                 "recall": (inter + 1e-7) / (g_sum + 1e-7),
-            })
+                "specificity": tn / (tn + (p_sum - inter) + 1e-7),
+                "pixel_accuracy": (inter + tn) / pred.size,
+            }
+            distances = surface_distances(pred, gt)
+            if distances is not None:
+                row["hausdorff_px"], row["hd95_px"], row["assd_px"] = distances
+            per_image.append(row)
 
     def stat(key: str) -> dict:
-        values = np.array([row[key] for row in per_image])
+        values = np.array([row[key] for row in per_image if key in row])
         return {"mean": round(float(values.mean()), 4), "std": round(float(values.std()), 4),
                 "median": round(float(np.median(values)), 4)}
 
@@ -101,7 +124,9 @@ def main() -> None:
         "threshold": args.threshold,
         "checkpoint": str(args.weights),
         "checkpoint_sha256": sha256_of(args.weights),
-        "metrics": {key: stat(key) for key in ("dice", "iou", "precision", "recall")},
+        "metrics": {key: stat(key) for key in ("dice", "iou", "precision", "recall", "specificity", "pixel_accuracy",
+                                               "hausdorff_px", "hd95_px", "assd_px")},
+        "distance_units": "pixels at 256x256 model resolution (512x512 source: multiply by 2); ARCADE has no mm spacing",
         "caveat": "2D vessel-segmentation overlap on X-ray angiography. Not a clinical stenosis-grading validation.",
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)

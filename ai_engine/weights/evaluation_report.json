@@ -1,5 +1,5 @@
 {
-  "evaluated_at": "2026-11-26T13:29:48.326883+00:00",
+  "evaluated_at": "2026-11-27T03:33:34.459462+00:00",
   "dataset": "ARCADE (MICCAI 2023) syntax task",
   "split": "test",
   "images_evaluated": 300,
@@ -27,7 +27,33 @@
       "mean": 0.7202,
       "std": 0.1385,
       "median": 0.7443
+    },
+    "specificity": {
+      "mean": 0.9917,
+      "std": 0.0071,
+      "median": 0.9936
+    },
+    "pixel_accuracy": {
+      "mean": 0.9815,
+      "std": 0.01,
+      "median": 0.9835
+    },
+    "hausdorff_px": {
+      "mean": 55.0445,
+      "std": 29.0781,
+      "median": 48.0937
+    },
+    "hd95_px": {
+      "mean": 33.8938,
+      "std": 25.0635,
+      "median": 26.8505
+    },
+    "assd_px": {
+      "mean": 6.5731,
+      "std": 6.3249,
+      "median": 4.4353
     }
   },
+  "distance_units": "pixels at 256x256 model resolution (512x512 source: multiply by 2); ARCADE has no mm spacing",
   "caveat": "2D vessel-segmentation overlap on X-ray angiography. Not a clinical stenosis-grading validation."
 }

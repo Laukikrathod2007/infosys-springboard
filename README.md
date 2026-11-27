@@ -57,22 +57,44 @@ The landing page plays this sequence as a scroll-driven showcase.
 
 Attention U-Net evaluated on the held-out **test split of the ARCADE "syntax" task** (MICCAI 2023, X-ray coronary angiography), 300 images.
 
+### Segmentation
+
 | Metric (mean over images) | Value |
 |---|---|
 | **Dice** | **0.734** (median 0.760, SD 0.127) |
 | **IoU** | **0.594** |
 | Precision | 0.772 |
 | Recall | 0.720 |
+| Specificity | 0.992 |
+| Pixel accuracy | 0.982 |
+| Hausdorff / HD95 | 55.0 / 33.9 px |
+| Average surface distance | 6.6 px |
 
-Reproduce it:
+Distances are in pixels at 256×256 (ARCADE has no mm spacing). Specificity and pixel accuracy are high mostly because background dominates each image; Dice and IoU are the informative figures.
+
+### Lesion localisation
+
+ARCADE **stenosis** task, test split: 300 images, 386 labelled lesions. Settings (25% narrowing threshold, at most 5 lesions per image, 6 px match tolerance) were chosen on the validation split, then applied once to the test split. The baseline puts the same number of lesions at random points on the same centerlines.
+
+| | Detector | 95% CI | Random baseline |
+|---|---|---|---|
+| Precision | 0.203 | 0.191–0.215 | 0.167 |
+| Recall | 0.777 | 0.738–0.814 | 0.639 |
+| F1 | 0.321 | 0.304–0.339 | 0.264 |
+
+The detector beats chance by 0.042–0.071 F1 (95% CI), a real but small margin. **About four in five reported lesions are false positives.** Specificity and AUC cannot be measured, because every image contains a lesion and the detector has no probability score.
+
+Reproduce both:
 
 ```bash
 python -m scripts.evaluate_arcade --zip arcade.zip --split test
+python -m scripts.sweep_stenosis --zip arcade.zip --split val
+python -m scripts.evaluate_stenosis --zip arcade.zip --split test --threshold 25 --top-k 5
 ```
 
-The report is written to `ai_engine/weights/evaluation_report.json` with the checkpoint's SHA-256, so a figure can be traced to the exact weights. `/api/v1/health` serves a summary of it.
+Reports are written to `ai_engine/weights/evaluation_report.json` and `stenosis_evaluation.json` with the checkpoint's SHA-256, so a figure can be traced to the exact weights. `/api/v1/health` serves the segmentation summary.
 
-**What these numbers do not show.** They measure pixel overlap of the vessel mask. The stenosis percentage and the CAD-RADS grade have not been validated against reference stenosis measurements or clinician reads. There is no clinical validation.
+**What these numbers do not show.** The stenosis percentage and the CAD-RADS grade are not validated: ARCADE contains no measured percentages or grades. There is no clinical validation.
 
 ---
 
@@ -284,7 +306,7 @@ docker compose up --build        # http://localhost:8000
 - The 30 MB checkpoint is part of the repository; consider Git LFS before committing new weights.
 - CI (`.github/workflows/ci.yml`) lints, runs the tests, audits dependencies and builds the image.
 
-> **The Docker image has not been built in the development environment.** A build attempt stalled on the PyTorch download. The same configuration was exercised by starting the app directly with production settings (docs and registration off, demo accounts absent, HSTS present). Build it once on a good connection before relying on it.
+> **Build status:** the Docker image builds in GitHub Actions (CI run on commit `861122f` passed lint, tests, dependency audit and image build). It has not been run as a container against real traffic; start it with `docker compose up --build` and check `/api/v1/health/ready` first.
 
 ---
 
@@ -338,7 +360,8 @@ python -m scripts.build_showcase --count 4        # refresh the landing-page fra
 
 **Roadmap**
 
-- [ ] Lesion-level validation against the ARCADE stenosis annotations
+- [x] Lesion-level validation against the ARCADE stenosis annotations (F1 0.321 vs 0.264 random)
+- [ ] Learned stenosis detector to raise precision above 0.20
 - [ ] Vessel labelling and left-main detection
 - [ ] 3D / multi-slice support
 - [ ] Lockfile and pinned dependencies

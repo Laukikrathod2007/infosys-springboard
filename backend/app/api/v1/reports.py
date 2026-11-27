@@ -252,7 +252,10 @@ def export_pdf_report(
                 Paragraph(f"{lesion.get('d_reference_mm', 0):.2f} mm", cell_style),
                 Paragraph(f"<b>{lesion.get('stenosis_percentage', 0):.1f}%</b>", cell_style),
                 Paragraph(escape(str(lesion.get("cad_rads_grade", "-"))), cell_style),
-                Paragraph(f"{lesion.get('confidence_score', 0.95)*100:.1f}%", cell_style),
+                Paragraph(
+                    f"{lesion['confidence_score'] * 100:.1f}%" if lesion.get("confidence_score") is not None else "n/a",
+                    cell_style,
+                ),
             ])
     else:
         lesion_rows.append([

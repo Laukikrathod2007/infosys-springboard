@@ -1,0 +1,91 @@
+{
+  "evaluated_at": "2026-11-27T03:31:29.330438+00:00",
+  "dataset": "ARCADE (MICCAI 2023) stenosis task",
+  "split": "test",
+  "images": 300,
+  "labelled_lesions": 386,
+  "settings": {
+    "narrowing_threshold_pct": 25.0,
+    "lesions_per_image_cap": 5,
+    "match_tolerance_px_256": 6.0,
+    "chosen_on": "validation split (scripts/sweep_stenosis.py), applied once to this split"
+  },
+  "checkpoint": "ai_engine\\weights\\attention_unet_arcade.pth",
+  "checkpoint_sha256": "981ca890e6906a562a9e50c5fcec32b7fc1d1ea814932183b9b38ab7b4c1bc5f",
+  "detector": {
+    "tp": 300,
+    "fp": 1181,
+    "fn": 86,
+    "precision": 0.203,
+    "recall": 0.777,
+    "f1": 0.321,
+    "reported_lesions": 1481,
+    "ci95": {
+      "precision": [
+        0.191,
+        0.215
+      ],
+      "recall": [
+        0.738,
+        0.814
+      ],
+      "f1": [
+        0.304,
+        0.339
+      ]
+    }
+  },
+  "random_baseline": {
+    "description": "same number of lesions per image placed at random centerline points, mean of 20 draws",
+    "precision": 0.167,
+    "recall": 0.639,
+    "f1": 0.264,
+    "ci95": {
+      "precision": [
+        0.158,
+        0.175
+      ],
+      "recall": [
+        0.612,
+        0.664
+      ],
+      "f1": [
+        0.251,
+        0.275
+      ]
+    }
+  },
+  "detector_minus_baseline_ci95": {
+    "precision": [
+      0.026,
+      0.045
+    ],
+    "recall": [
+      0.102,
+      0.173
+    ],
+    "f1": [
+      0.042,
+      0.071
+    ]
+  },
+  "all_lesions_no_cap": {
+    "precision": 0.117,
+    "recall": 0.956,
+    "f1": 0.208,
+    "reported_lesions": 3156
+  },
+  "image_level": {
+    "images_with_a_label": 300,
+    "image_sensitivity": 0.867,
+    "baseline_image_sensitivity": 0.993,
+    "image_specificity": null,
+    "note": "Every ARCADE test image contains a labelled lesion, so specificity cannot be computed."
+  },
+  "not_validated": [
+    "Narrowing percentage: ARCADE has no measured percentage to compare against.",
+    "CAD-RADS grade: no reference grade exists in the dataset.",
+    "AUC-ROC: the detector is rule-based and has no probabilistic score."
+  ],
+  "caveat": "2D X-ray angiograms. Localisation only. Not a clinical validation."
+}
