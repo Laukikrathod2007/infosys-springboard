@@ -1207,9 +1207,7 @@ async function selectCase(caseUid) {
 
   if (activeAnalysisData) {
     setTimeout(() => {
-      initMedicalViewer(activeAnalysisData);
       loadRealOverlays(selectedCase.case_uid);
-      renderDiameterProfile(activeAnalysisData);
     }, 60);
   }
 }
@@ -1272,45 +1270,6 @@ function renderAnalysisFindings(a) {
           <img id="real-overlay-gradcam" alt="Grad-CAM++ overlay" style="width:100%; border-radius:6px; background:#051F20; min-height:120px;">
         </div>
       </div>
-      <!-- SaaS Interactive Canvas Viewport -->
-      <div id="canvas-viewport-container" class="viewport-card" style="margin-top:16px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:14px; overflow:hidden;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
-          <div>
-            <div style="font-size:0.85rem; font-weight:700; color:var(--text-bright);">Schematic Illustration (not model output)</div>
-            <div style="font-size:0.72rem; color:var(--text-muted);">Stylised drawing for orientation only. See "Model Output" above for the real segmentation.</div>
-          </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;" id="viewer-layer-chips">
-            <button class="layer-chip active" id="chip-scan" onclick="toggleViewerLayer('scan')">CT Scan</button>
-            <button class="layer-chip" id="chip-frangi" onclick="toggleViewerLayer('frangi')">Frangi Filter</button>
-            <button class="layer-chip active" id="chip-mask" onclick="toggleViewerLayer('mask')">U-Net Mask</button>
-            <button class="layer-chip active" id="chip-centerline" onclick="toggleViewerLayer('centerline')">Centerline</button>
-            <button class="layer-chip active" id="chip-nadir" onclick="toggleViewerLayer('nadir')">Nadir Pin</button>
-            <button class="layer-chip" id="chip-gradcam" onclick="toggleViewerLayer('gradcam')">Grad-CAM++</button>
-          </div>
-        </div>
-
-        <div style="position:relative; width:100%; max-width:560px; margin:0 auto; background:#051F20; border:1px solid rgba(255,255,255,0.08); border-radius:var(--radius-sm); overflow:hidden;">
-          <canvas id="medical-viewer-canvas" width="560" height="380" style="display:block; width:100%; height:auto; cursor:crosshair;"></canvas>
-          <div id="canvas-hud" style="position:absolute; bottom:8px; left:8px; right:8px; display:flex; justify-content:space-between; background:rgba(0,0,0,0.75); backdrop-filter:blur(6px); padding:4px 10px; border-radius:4px; font-size:0.7rem; font-family:var(--font-mono); color:var(--text-dim); pointer-events:none;">
-            <span id="hud-coords">Coord: X: 280 Y: 190</span>
-            <span id="hud-intensity">Illustrative values</span>
-            <span id="hud-status" style="color:var(--primary);">Schematic view</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Live Cross-Sectional Diameter Profiler -->
-      <div id="diameter-profiler-box" style="margin-top:14px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:14px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <div>
-            <div style="font-size:0.85rem; font-weight:700; color:var(--text-bright);">Cross-Sectional Vessel Diameter & Stenosis Nadir Profile</div>
-            <div style="font-size:0.72rem; color:var(--text-muted);">Longitudinal centerline lumen diameter vs rolling normal reference ceiling</div>
-          </div>
-          <span style="font-size:0.75rem; font-family:var(--font-mono); color:var(--primary); font-weight:600;">CAD-RADS: ${a.cad_rads_grade}</span>
-        </div>
-        <div id="svg-profile-container" style="width:100%; height:120px; background:#0B2B26; border-radius:var(--radius-sm); border:1px solid rgba(255,255,255,0.05); overflow:hidden;"></div>
-      </div>
-
       <!-- Automated Clinical Reports & Export Suite (Mentor Task 2 & 3) -->
       <div style="margin-top:16px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.08); display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
         <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600; margin-right:4px;">Export Report:</span>
@@ -1808,6 +1767,9 @@ function closeModelComparisonModal() {
   document.getElementById('model-comparison-modal').classList.add('hidden');
 }
 
+const STATUS_LABEL = { measured: 'Measured', not_trained: 'Not trained', not_benchmarked: 'Not benchmarked', not_measured: 'Not measured' };
+const fmt = (v) => (v == null ? '–' : Number(v).toFixed(3));
+
 async function loadModelComparisonMatrix() {
   const tbody = document.getElementById('comparison-tbody');
   const badge = document.getElementById('comparison-cohort-badge');
@@ -1818,7 +1780,10 @@ async function loadModelComparisonMatrix() {
     if (!res.ok) throw new Error('Failed to load benchmark data');
     const data = await res.json();
 
-    badge.textContent = 'No verified dataset or trained model checkpoints are configured. Quality scores and rankings are intentionally not shown.';
+    const ds = data.dataset_summary || {};
+    badge.textContent = ds.status === 'measured'
+      ? `${ds.dataset_name}, ${ds.split} split, ${ds.images_evaluated} images. Only the Attention U-Net is trained, so the baselines have no accuracy score.`
+      : 'No evaluation report found. Run scripts/evaluate_arcade.py to measure the model.';
 
     tbody.innerHTML = data.models.map(m => {
       return `
@@ -1826,7 +1791,7 @@ async function loadModelComparisonMatrix() {
           <td>${escapeHtml(m.model_id)}</td>
           <td><strong>${escapeHtml(m.model_name)}</strong></td>
           <td><span style="font-size:0.75rem; color:var(--text-dim);">${escapeHtml(m.category)}</span></td>
-          <td>Not measured</td><td>Not measured</td><td>Not measured</td><td>Not measured</td><td>${escapeHtml(m.evaluation_status)}</td>
+          <td>${fmt(m.dice_similarity_coefficient)}</td><td>${fmt(m.intersection_over_union)}</td><td>${m.hausdorff_distance_95_px == null ? '–' : m.hausdorff_distance_95_px.toFixed(1) + ' px'}</td><td>${STATUS_LABEL[m.evaluation_status] || escapeHtml(m.evaluation_status)}</td><td>${m.parameters_count ? (m.parameters_count / 1e6).toFixed(2) + ' M' : '–'}</td>
         </tr>
       `;
     }).join('');
@@ -1867,8 +1832,8 @@ async function executeLiveComparisonOnActiveCase() {
           <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.06); border-radius:6px; padding:10px;">
             <div style="font-weight:700; font-size:0.82rem; margin-bottom:6px;">${escapeHtml(c.model_name)}</div>
             <div style="display:flex; justify-content:space-between; margin-bottom:3px; font-size:0.75rem;">
-              <span style="color:var(--text-dim);">Dice / IoU / precision:</span>
-              <strong>Not measured</strong>
+              <span style="color:var(--text-dim);">Weights:</span>
+              <strong>${c.model_name.startsWith('Attention') ? (data.model_weights_status === 'trained_arcade' ? 'Trained (ARCADE)' : 'Untrained') : (c.model_name.startsWith('Standard') ? 'Untrained' : 'n/a')}</strong>
             </div>
             <div style="display:flex; justify-content:space-between; font-size:0.75rem;">
               <span style="color:var(--text-dim);">Latency:</span>
@@ -1877,7 +1842,7 @@ async function executeLiveComparisonOnActiveCase() {
           </div>
         `).join('')}
       </div>
-      <p style="margin-top:10px;color:var(--text-dim);font-size:0.75rem;">${escapeHtml(data.message || 'Latency is measured for this run only. Model weights are not configured; quality scores need a reference mask and trained checkpoints.')}</p>
+      <p style="margin-top:10px;color:var(--text-dim);font-size:0.75rem;">${escapeHtml(data.message || 'Speed on this image. Accuracy needs an expert mask and is shown in the table above.')}</p>
     `;
 
   } catch (err) {

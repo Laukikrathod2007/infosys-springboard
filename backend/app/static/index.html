@@ -42,7 +42,7 @@
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
           Overview
         </button>
-        <span class="badge badge-clinical">CAD-RADSâ„¢ 2.0</span>
+        <span class="badge badge-clinical">CAD-RADS&trade; 2.0</span>
         <span class="badge badge-clinical">Investigational only</span>
         <span class="badge badge-status" id="system-status"><span class="dot-pulse"></span> Checking serviceâ€¦</span>
       </div>
@@ -745,7 +745,7 @@
             </div>
             <div>
               <h3>AI Model Comparison & Benchmark Lab</h3>
-              <p>Illustrative reference matrix only. No trained checkpoint or project reference dataset is supplied.</p>
+              <p>Measured on 300 ARCADE test images. Only the Attention U-Net is trained; the baselines are shown for speed only.</p>
             </div>
           </div>
           <button class="modal-close-btn" onclick="closeModelComparisonModal()">&times;</button>
@@ -764,10 +764,10 @@
                   <th>Model ID</th>
                   <th>Model Architecture</th>
                   <th>Category</th>
-                  <th>Dice (DSC)</th>
+                  <th>Dice</th>
                   <th>IoU</th>
-                  <th>HD95 (mm)</th>
-                  <th>Latency</th>
+                  <th>HD95</th>
+                  <th>Status</th>
                   <th>Params</th>
                 </tr>
               </thead>
@@ -781,7 +781,7 @@
           <div style="margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid rgba(255,255,255,0.08);">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 12px;">
               <div>
-                <h4 style="font-size: 0.95rem; font-weight: 700;">Live Comparative Inference Execution</h4>
+                <h4 style="font-size: 0.95rem; font-weight: 700;">Speed on this case</h4>
                 <p style="font-size: 0.75rem; color: var(--text-muted);">Execute real-time side-by-side segmentation on the active case scan.</p>
               </div>
               <button class="btn btn-primary" id="btn-run-live-compare" onclick="executeLiveComparisonOnActiveCase()" style="font-size:0.78rem; padding: 6px 14px;">

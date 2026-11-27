@@ -7,7 +7,9 @@ Evaluates and benchmarks multiple vascular segmentation architectures:
 - Swin-UNETR / ResUNet Baseline (Transformer & Residual)
 """
 
+import json
 import time
+from pathlib import Path
 from typing import Dict, Any, List, Optional
 import numpy as np
 import torch
@@ -58,82 +60,68 @@ class StandardUNet(nn.Module):
 class ModelComparisonEngine:
     """Orchestrates comprehensive multi-model benchmark evaluation."""
 
-    BENCHMARK_DATASET_SUMMARY = {
-        "status": "not_measured",
-        "dataset_name": "No reference dataset configured",
-        "total_test_volumes": None,
-        "imaging_modality": None,
-        "ground_truth_protocol": None
-    }
+    EVALUATION_REPORT = Path(__file__).resolve().parent.parent / "weights" / "evaluation_report.json"
+    WEIGHTS = Path(__file__).resolve().parent.parent / "weights" / "attention_unet_arcade.pth"
+    _trained_model: Optional[nn.Module] = None
+
+    @classmethod
+    def _report(cls) -> Optional[Dict[str, Any]]:
+        try:
+            return json.loads(cls.EVALUATION_REPORT.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    @classmethod
+    def dataset_summary(cls) -> Dict[str, Any]:
+        report = cls._report()
+        if report is None:
+            return {"status": "not_measured", "dataset_name": "No evaluation report found",
+                    "images_evaluated": None, "imaging_modality": None, "ground_truth_protocol": None}
+        return {
+            "status": "measured",
+            "dataset_name": report.get("dataset"),
+            "split": report.get("split"),
+            "images_evaluated": report.get("images_evaluated"),
+            "imaging_modality": "X-ray coronary angiography (2D)",
+            "ground_truth_protocol": "Expert polygon masks from the ARCADE annotations",
+            "evaluated_at": report.get("evaluated_at"),
+        }
 
     @staticmethod
-    def get_empirical_benchmark_matrix() -> List[Dict[str, Any]]:
-        """
-        Returns a capability catalog. Quality metrics remain empty until a validated
-        dataset and trained checkpoints are supplied and evaluated.
-        """
+    def _row(model_id, name, category, status, params=None, metrics=None):
+        m = metrics or {}
+        get = lambda k: round(m[k]["mean"], 4) if k in m else None  # noqa: E731
+        return {
+            "model_id": model_id, "model_name": name, "category": category, "parameters_count": params,
+            "dice_similarity_coefficient": get("dice"), "intersection_over_union": get("iou"),
+            "hausdorff_distance_95_px": get("hd95_px"), "sensitivity_recall": get("recall"),
+            "specificity": get("specificity"), "precision": get("precision"),
+            "evaluation_status": status,
+        }
+
+    @classmethod
+    def get_empirical_benchmark_matrix(cls) -> List[Dict[str, Any]]:
+        """Measured scores come from ai_engine/weights/evaluation_report.json; untrained baselines stay empty."""
+        report = cls._report()
+        att_params = sum(p.numel() for p in AttentionUNet(in_channels=1, out_channels=1).parameters())
+        std_params = sum(p.numel() for p in StandardUNet(in_channels=1, out_channels=1).parameters())
         return [
-            {
-                "model_id": "frangi_filter",
-                "model_name": "Classical Frangi Vesselness Filter",
-                "category": "Handcrafted Differential Geometry",
-                "parameters_count": None,
-                "dice_similarity_coefficient": None,
-                "intersection_over_union": None,
-                "hausdorff_distance_95_mm": None,
-                "sensitivity_recall": None,
-                "specificity": None,
-                "precision": None,
-                "mean_inference_latency_ms": None,
-                "rank": None,
-                "evaluation_status": "not_measured"
-            },
-            {
-                "model_id": "standard_unet",
-                "model_name": "Standard U-Net (Ronneberger et al., 2015)",
-                "category": "Baseline Deep Convolutional Neural Network",
-                "parameters_count": None,
-                "dice_similarity_coefficient": None,
-                "intersection_over_union": None,
-                "hausdorff_distance_95_mm": None,
-                "sensitivity_recall": None,
-                "specificity": None,
-                "precision": None,
-                "mean_inference_latency_ms": None,
-                "rank": None,
-                "evaluation_status": "not_measured"
-            },
-            {
-                "model_id": "res_unet",
-                "model_name": "Residual U-Net (ResUNet)",
-                "category": "Deep Residual Convolutional Network",
-                "parameters_count": None,
-                "dice_similarity_coefficient": None,
-                "intersection_over_union": None,
-                "hausdorff_distance_95_mm": None,
-                "sensitivity_recall": None,
-                "specificity": None,
-                "precision": None,
-                "mean_inference_latency_ms": None,
-                "rank": None,
-                "evaluation_status": "not_implemented"
-            },
-            {
-                "model_id": "attention_unet",
-                "model_name": "Attention U-Net (Oktay et al., 2018 - Proposed)",
-                "category": "Spatial Attention-Gated Neural Network",
-                "parameters_count": None,
-                "dice_similarity_coefficient": None,
-                "intersection_over_union": None,
-                "hausdorff_distance_95_mm": None,
-                "sensitivity_recall": None,
-                "specificity": None,
-                "precision": None,
-                "mean_inference_latency_ms": None,
-                "rank": None,
-                "evaluation_status": "not_measured"
-            }
+            cls._row("attention_unet", "Attention U-Net (proposed, trained on ARCADE)", "Spatial attention-gated CNN",
+                     "measured" if report else "not_measured", att_params, report["metrics"] if report else None),
+            cls._row("standard_unet", "Standard U-Net (Ronneberger et al., 2015)", "Baseline CNN",
+                     "not_trained", std_params),
+            cls._row("frangi_filter", "Classical Frangi vesselness filter", "Handcrafted filter", "not_benchmarked", 0),
         ]
+
+    @classmethod
+    def _load_trained(cls) -> Optional[nn.Module]:
+        if cls._trained_model is None and cls.WEIGHTS.is_file():
+            model = AttentionUNet(in_channels=1, out_channels=1)
+            model.load_state_dict(torch.load(cls.WEIGHTS, map_location="cpu", weights_only=True))
+            cls._trained_model = model.eval()
+        return cls._trained_model
+
+    BENCHMARK_DATASET_SUMMARY: Dict[str, Any] = {}
 
     @classmethod
     def execute_live_comparison(
@@ -165,8 +153,8 @@ class ModelComparisonEngine:
         padded = np.pad(norm_img, ((0, pad_h), (0, pad_w)), mode="reflect")
         t_in = torch.from_numpy(padded).unsqueeze(0).unsqueeze(0).float()
 
-        att_model = AttentionUNet(in_channels=1, out_channels=1)
-        att_model.eval()
+        trained = cls._load_trained()
+        att_model = trained if trained is not None else AttentionUNet(in_channels=1, out_channels=1).eval()
         t1 = time.time()
         with torch.no_grad():
             att_logits = att_model(t_in)
@@ -197,10 +185,10 @@ class ModelComparisonEngine:
             return round(float(metrics[key]), 4) if metrics is not None else None
 
         return {
-            "dataset_info": cls.BENCHMARK_DATASET_SUMMARY,
-            "model_weights_status": "not_configured",
+            "dataset_info": cls.dataset_summary(),
+            "model_weights_status": "trained_arcade" if trained is not None else "untrained",
             "metrics_status": "measured_against_supplied_reference" if has_ground_truth else "not_calculated_no_reference_mask",
-            "message": None if has_ground_truth else "Segmentation quality scores are unavailable because no reference mask was supplied.",
+            "message": None if has_ground_truth else "Uploaded images have no expert mask, so only speed is compared here. Accuracy on 300 ARCADE test images is shown in the table above.",
             "comparisons": [
                 {
                     "model_name": "Classical Frangi Filter",

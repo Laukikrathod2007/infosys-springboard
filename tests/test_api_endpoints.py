@@ -66,8 +66,11 @@ def test_model_comparison_benchmark(auth_headers):
     assert "dataset_summary" in data
     assert "models" in data
     assert len(data["models"]) >= 3
-    assert data["dataset_summary"]["status"] == "not_measured"
-    assert all(model["dice_similarity_coefficient"] is None for model in data["models"])
+    # Measured values come from the evaluation report; untrained baselines must stay empty.
+    assert data["dataset_summary"]["status"] == "measured"
+    att = next(m for m in data["models"] if m["model_id"] == "attention_unet")
+    assert att["evaluation_status"] == "measured" and 0 < att["dice_similarity_coefficient"] < 1
+    assert all(m["dice_similarity_coefficient"] is None for m in data["models"] if m["model_id"] != "attention_unet")
 
 def test_e2e_case_ingest_analysis_and_export(auth_headers):
     """Executes upload -> analysis -> report exports (PDF/CSV/JSON)."""

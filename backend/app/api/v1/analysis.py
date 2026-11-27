@@ -136,7 +136,7 @@ def get_model_benchmarks(
     """Retrieves empirical clinical benchmark comparisons across models (Frangi vs U-Net vs Attention U-Net vs ResUNet)."""
     from ai_engine.evaluation.model_comparison import ModelComparisonEngine
     return {
-        "dataset_summary": ModelComparisonEngine.BENCHMARK_DATASET_SUMMARY,
+        "dataset_summary": ModelComparisonEngine.dataset_summary(),
         "models": ModelComparisonEngine.get_empirical_benchmark_matrix()
     }
 
