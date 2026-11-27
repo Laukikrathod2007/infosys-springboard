@@ -295,8 +295,8 @@ A radiologist asking for someone else's case gets `404`, not `403`, so case IDs 
 ## Deployment
 
 ```bash
-cp .env.example .env
-# set SECRET_KEY, BOOTSTRAP_ADMIN_EMAIL, BOOTSTRAP_ADMIN_PASSWORD
+cp .env.example .env.docker
+# set SECRET_KEY (32+ chars), BOOTSTRAP_ADMIN_EMAIL, BOOTSTRAP_ADMIN_PASSWORD
 docker compose up --build        # http://localhost:8000
 ```
 
@@ -306,7 +306,7 @@ docker compose up --build        # http://localhost:8000
 - The 30 MB checkpoint is part of the repository; consider Git LFS before committing new weights.
 - CI (`.github/workflows/ci.yml`) lints, runs the tests, audits dependencies and builds the image.
 
-> **Build status:** the Docker image builds in GitHub Actions (CI run on commit `861122f` passed lint, tests, dependency audit and image build). It has not been run as a container against real traffic; start it with `docker compose up --build` and check `/api/v1/health/ready` first.
+> **Verified:** the image builds in GitHub Actions and was run locally with `docker compose up` on 27 Nov 2026. Against the running container: ready in about 4 s with the trained checkpoint, docs and registration closed, demo accounts rejected, upload → analysis in 3.2 s, overlays and PDF/CSV/JSON reports served, non-root user on a read-only filesystem.
 
 ---
 

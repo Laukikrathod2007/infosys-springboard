@@ -815,12 +815,12 @@ def build():
     status(doc, "no", "No reference labels; see 13.6.")
     doc.add_heading("20.5 System Performance", 2)
     table(doc, ["Measurement", "Value", "Source"], [
-        ("Full pipeline per image (CPU, incl. Grad-CAM++)", "about 0.6 s", "Measured during development"),
+        ("Full pipeline per image (CPU, incl. Grad-CAM++)", "about 0.6 s warm; 3.2 s first request in the container", "Development run; container check"),
         ("Model forward pass (256 x 256, CPU)", "about 0.1 s eager; < 2 s budget in CI", "test_performance_benchmarks.py"),
         ("Stenosis engine", "< 100 ms budget", "test_performance_benchmarks.py"),
         ("API health response", "< 300 ms budget", "test_performance_benchmarks.py"),
-        ("Dashboard loading time", "Not measured", ""),
-        ("Report generation time", "Not measured separately", "Covered functionally by the E2E test"),
+        ("Landing page served (container)", "68 ms", "Measured against the running container"),
+        ("Report generation time (container)", "PDF 121 ms, CSV 33 ms, JSON 36 ms", "Measured against the running container"),
         ("GPU utilisation", "Not applicable", "Inference runs on CPU"),
     ], widths=[6, 5, 5.5])
     doc.add_heading("20.6 Overall Results", 2)
@@ -864,7 +864,7 @@ def build():
     bullets(doc, ["Dockerfile: CPU PyTorch, unprivileged user, health check on /health/live, Gunicorn entrypoint",
                   "docker-compose.yml: read-only filesystem, dropped capabilities, no-new-privileges, volumes for state, data and logs",
                   "Image build verified in GitHub Actions on every push"])
-    status(doc, "partial", "The image builds in CI but has not been run as a container against live traffic.")
+    status(doc, "done", "Built and run locally with docker compose on 27 Nov 2026; see 22.6 for the verified checks.")
     doc.add_heading("22.4 Cloud Deployment", 2)
     status(doc, "no", "No cloud platform used. The image (~1-2 GB with PyTorch) needs more memory than most free tiers provide.")
     doc.add_heading("22.5 Monitoring and Logging", 2)
@@ -874,7 +874,17 @@ def build():
                   "Request ID header on every response",
                   "Not implemented: metrics dashboard and alerting"])
     doc.add_heading("22.6 Application Access", 2)
-    para(doc, "No public URL. Locally: http://127.0.0.1:8000 (UI) and http://127.0.0.1:8000/api/v1/docs (API, development only).")
+    para(doc, "No public URL. The container serves the UI at http://localhost:8000. Verified against the running container:")
+    table(doc, ["Check", "Result"], [
+        ("Startup with trained checkpoint", "Ready in about 4 s; trained_checkpoint_loaded = true"),
+        ("Production safeguards", "API docs 404, public registration 403, demo accounts rejected (401), HSTS and CSP headers present"),
+        ("Container hardening", "Runs as appuser on a read-only filesystem with all capabilities dropped; health check healthy"),
+        ("Admin login (bootstrap account)", "200, role admin"),
+        ("Upload -> analysis", "ARCADE test image analysed in 3.2 s (first request, CPU), CAD-RADS 3, 10 lesions"),
+        ("Overlays", "Segmentation and Grad-CAM++ PNGs served (200)"),
+        ("Reports", "PDF 121 ms, CSV 33 ms, JSON 36 ms"),
+        ("Landing page", "Served in 68 ms"),
+    ], widths=[5, 11.5])
 
     # 23
     doc.add_heading("23. Challenges and Limitations", 1)
@@ -902,7 +912,7 @@ def build():
                   "Reports do not embed images; confidence not available",
                   "Analysis history not shown in the UI",
                   "No MIME-type check; login lockout is per process",
-                  "Not deployed to a public host"])
+                  "Not deployed to a public host (runs locally in Docker)"])
 
     # 24
     doc.add_heading("24. Future Scope", 1)

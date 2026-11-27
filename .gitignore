@@ -52,3 +52,5 @@ data/overlays/
 DEVELOPMENT_LOG.md
 PROJECT_PROGRESS_REPORT.md
 ai_engine/weights/attention_unet_baseline.pth
+
+.env.docker

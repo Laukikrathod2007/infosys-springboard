@@ -1,5 +1,6 @@
 # Local production-like run:
-#   1. cp .env.example .env   and fill SECRET_KEY, BOOTSTRAP_ADMIN_EMAIL, BOOTSTRAP_ADMIN_PASSWORD
+#   1. cp .env.example .env.docker   and fill SECRET_KEY, BOOTSTRAP_ADMIN_EMAIL, BOOTSTRAP_ADMIN_PASSWORD
+#      (a separate file, so the local-development .env is not affected)
 #   2. docker compose up --build
 #   3. open http://localhost:8000
 #
@@ -12,7 +13,7 @@ services:
     ports:
       - "8000:8000"
     env_file:
-      - .env
+      - .env.docker
     environment:
       ENVIRONMENT: production
       BACKEND_CORS_ORIGINS: '["http://localhost:8000"]'
