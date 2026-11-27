@@ -4,6 +4,8 @@
  */
 
 const API_BASE = '/api/v1';
+// Static preview (e.g. GitHub Pages): no backend, so the workstation and sign-in are unavailable.
+const STATIC_PREVIEW = document.documentElement.dataset.staticPreview === 'true';
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -22,7 +24,9 @@ let activeView = 'landing';
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', () => {
   // Check hash or default to landing page
-  if (window.location.hash === '#dashboard' && authToken && currentUser) {
+  if (STATIC_PREVIEW) {
+    showLandingView();
+  } else if (window.location.hash === '#dashboard' && authToken && currentUser) {
     showDashboardView();
   } else if (window.location.hash === '#auth') {
     showAuthView();
@@ -518,6 +522,7 @@ async function refreshSystemStatus() {
 }
 
 function showAuthView() {
+  if (STATIC_PREVIEW) { showStaticPreviewNotice(); return; }
   activeView = 'auth';
   window.location.hash = 'auth';
 
@@ -538,8 +543,38 @@ function showAuthView() {
   renderUserHeader();
 }
 
+function showStaticPreviewNotice() {
+  let box = document.getElementById('static-preview-notice');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'static-preview-notice';
+    box.className = 'modal-backdrop';
+    box.innerHTML = `
+      <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="spn-title" style="max-width:520px;">
+        <div class="modal-header"><div class="modal-title"><div>
+          <h3 id="spn-title">This is a static preview</h3>
+          <p>The landing page and the real model showcase run here. The workstation needs the backend.</p>
+        </div></div><button class="modal-close-btn" aria-label="Close" onclick="this.closest('.modal-backdrop').classList.add('hidden')">&times;</button></div>
+        <div class="modal-body" style="padding:1.25rem 1.5rem; line-height:1.6;">
+          To try uploads, analysis and reports, run it locally:
+          <pre style="margin:12px 0; padding:12px; border-radius:10px; background:#0B2B26; color:#DAF1DE; font-size:.8rem; overflow:auto;">git clone https://github.com/Laukikrathod2007/infosys-springboard.git
+cd infosys-springboard
+docker compose up --build</pre>
+          See the README for the full setup.
+        </div>
+        <div class="modal-footer">
+          <a class="btn btn-secondary" href="https://github.com/Laukikrathod2007/infosys-springboard" target="_blank" rel="noopener">View on GitHub</a>
+          <button class="btn btn-primary" onclick="this.closest('.modal-backdrop').classList.add('hidden')">Close</button>
+        </div>
+      </div>`;
+    document.body.appendChild(box);
+  }
+  box.classList.remove('hidden');
+}
+
 // Launch opens sign-in; credentials are never embedded in the client.
 function launchClinicianConsole() {
+  if (STATIC_PREVIEW) { showStaticPreviewNotice(); return; }
   if (authToken && currentUser) {
     showDashboardView();
     return;

@@ -54,3 +54,6 @@ PROJECT_PROGRESS_REPORT.md
 ai_engine/weights/attention_unet_baseline.pth
 
 .env.docker
+
+# Static site build output (scripts/build_static_site.py)
+site/
