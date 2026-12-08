@@ -43,7 +43,7 @@ class GradCAMPlusPlus:
 
         # If output is single-channel segmentation logit, calculate gradients w.r.t total lesion activation
         loss = output.sum()
-        loss.backward(retain_graph=True)
+        loss.backward()
 
         if self.gradients is None or self.activations is None:
             logger.warning("Gradients or activations were not captured. Returning uniform map.")
@@ -52,6 +52,8 @@ class GradCAMPlusPlus:
         # Grad-CAM++ formula: alpha weights computed from 2nd and 3rd order gradients
         grads = self.gradients
         acts = self.activations
+        self.gradients = None
+        self.activations = None
 
         # Compute higher-order gradients
         grads_power_2 = grads ** 2
@@ -81,8 +83,8 @@ class GradCAMPlusPlus:
         Blends colormapped heatmap over normalized grayscale medical image.
         Returns RGB image in [0, 255] range as uint8.
         """
-        import matplotlib.cm as cm
-        colormap = cm.get_cmap("jet")
+        import matplotlib
+        colormap = matplotlib.colormaps["jet"]
         heatmap_colored = colormap(heatmap)[:, :, :3] # Take RGB
 
         # Ensure image is 3-channel grayscale

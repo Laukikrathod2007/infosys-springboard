@@ -17,3 +17,23 @@ def test_attention_unet_forward_pass():
         output = model(dummy_input)
 
     assert output.shape == (2, 1, 128, 128), f"Expected shape (2, 1, 128, 128) but got {output.shape}"
+
+
+def test_gradcam_plusplus_heatmap_and_overlay():
+    """Verifies GradCAMPlusPlus produces a normalized 2D heatmap and RGB uint8 overlay."""
+    import numpy as np
+    from ai_engine.explainability.grad_cam import GradCAMPlusPlus
+
+    model = AttentionUNet(in_channels=1, out_channels=1, features=[16, 32, 64, 128])
+    xai = GradCAMPlusPlus(model, target_layer=model.decoder1.conv[3])
+    tensor = torch.randn(1, 1, 64, 64, requires_grad=True)
+
+    heatmap = xai.generate_heatmap(tensor)
+    assert heatmap.shape == (64, 64)
+    assert heatmap.dtype == np.float32
+    assert 0.0 <= float(heatmap.min()) <= float(heatmap.max()) <= 1.0
+
+    base = np.full((64, 64), 0.5, dtype=np.float32)
+    overlay = xai.overlay_heatmap_on_image(base, heatmap)
+    assert overlay.shape == (64, 64, 3)
+    assert overlay.dtype == np.uint8
