@@ -67,10 +67,27 @@ class Analysis(Base):
     vessel_points_count = Column(Integer, default=0)
     bifurcation_count = Column(Integer, default=0)
     stenosis_findings_json = Column(JSON, nullable=True)
+    reliability_json = Column(JSON, nullable=True)
+    vessel_segments_json = Column(JSON, nullable=True)
     execution_time_seconds = Column(Float, default=0.0)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     case = relationship("Case", back_populates="analyses")
+
+class LesionReview(Base):
+    """A reviewer's verdict on one lesion candidate of one analysis. New verdicts add rows; old ones are kept."""
+    __tablename__ = "lesion_reviews"
+
+    id = Column(Integer, primary_key=True, index=True)
+    analysis_id = Column(Integer, ForeignKey("analyses.id"), nullable=False, index=True)
+    lesion_id = Column(String(50), nullable=False)
+    verdict = Column(String(20), nullable=False)  # confirmed, rejected, unsure
+    note = Column(Text, nullable=True)
+    reviewer_id = Column(Integer, nullable=False)
+    reviewer_email = Column(String(255), nullable=True)
+    reviewer_role = Column(String(100), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
 
 class AuditLog(Base):
     """HIPAA audit logging for clinician actions."""

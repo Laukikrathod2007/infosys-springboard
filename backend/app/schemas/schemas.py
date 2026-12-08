@@ -75,6 +75,8 @@ class AnalysisResponse(BaseModel):
     vessel_points_count: int
     bifurcation_count: int
     stenosis_findings_json: Optional[List[Dict[str, Any]]] = None
+    reliability_json: Optional[Dict[str, Any]] = None
+    vessel_segments_json: Optional[List[Dict[str, Any]]] = None
     execution_time_seconds: float
     created_at: datetime
 
