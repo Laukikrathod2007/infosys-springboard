@@ -3,6 +3,7 @@ API v1: Authentication & User Management Endpoints
 Operates against dedicated separate auth database (auth_users.db) for credentials, RBAC, and Google OAuth.
 """
 
+from typing import cast
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 from backend.app.core.database import get_auth_db, AuthSessionLocal
@@ -107,7 +108,7 @@ def register_user(user_in: UserCreate, db: Session = Depends(get_auth_db)):
     db.commit()
     db.refresh(new_user)
 
-    log_clinical_audit(user_id=str(new_user.id), role=new_user.role, action="USER_REGISTERED", case_id="N/A", details="Provider: local")
+    log_clinical_audit(user_id=str(new_user.id), role=cast(str, new_user.role), action="USER_REGISTERED", case_id="N/A", details="Provider: local")
     return new_user
 
 @router.post("/login", response_model=Token)
@@ -138,8 +139,9 @@ async def login_for_access_token(
         email = form.get("username") or form.get("email")
         password = form.get("password")
 
-    if not email or not password:
-        raise HTTPException(status_code=400, detail="Email and password are required.")
+    if not isinstance(email, str) or not isinstance(password, str) or not email.strip() or not password:
+        raise HTTPException(status_code=400, detail="Email and password must be non-empty strings.")
+    email = email.strip()
 
     client_host = request.client.host if request.client else "unknown"
     locked_for = login_throttle.seconds_locked(email, client_host)
@@ -151,7 +153,7 @@ async def login_for_access_token(
         )
 
     user = db.query(User).filter(User.email == email).first()
-    if not user or not user.hashed_password or not verify_password(password, user.hashed_password):
+    if not user or not user.hashed_password or not verify_password(password, cast(str, user.hashed_password)):
         login_throttle.record_failure(email, client_host)
         log_clinical_audit(user_id="unknown", role="anonymous", action="USER_LOGIN_FAILED", case_id="N/A", details=f"email={email[:80]}")
         raise HTTPException(
@@ -161,8 +163,8 @@ async def login_for_access_token(
         )
 
     login_throttle.reset(email, client_host)
-    access_token = create_access_token(subject=user.id, role=user.role)
-    log_clinical_audit(user_id=str(user.id), role=user.role, action="USER_LOGIN_SUCCESS", case_id="N/A")
+    access_token = create_access_token(subject=user.id, role=cast(str, user.role))
+    log_clinical_audit(user_id=str(user.id), role=cast(str, user.role), action="USER_LOGIN_SUCCESS", case_id="N/A")
 
     return {
         "access_token": access_token,

@@ -5,7 +5,7 @@ Handles case creation, DICOM image upload, and case retrieval.
 
 import os
 import uuid
-from typing import List
+from typing import List, cast
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
 from sqlalchemy.orm import Session
 from backend.app.core.config import settings
@@ -104,7 +104,7 @@ async def upload_case_image(
 
     log_clinical_audit(
         user_id=str(current_user.id),
-        role=current_user.role,
+        role=cast(str, current_user.role),
         action="CASE_UPLOADED",
         case_id=case_uid,
         details=f"Modality: {imaging_modality}, File: {saved_filename}"
