@@ -27,7 +27,7 @@ def test_neural_inference_latency_budget():
     model.eval()
 
     dummy_input = torch.randn(1, 1, 256, 256)
-    inference_model = model if torch.cuda.is_available() else torch.jit.optimize_for_inference(torch.jit.trace(model, dummy_input))
+    inference_model = model
 
     # Warmup
     with torch.inference_mode():
