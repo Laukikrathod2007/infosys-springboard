@@ -40,6 +40,30 @@ def _save_overlays(case_uid: str, overlays: dict, findings: list) -> None:
         if encoded:
             (settings.OVERLAY_DIR / f"{case_uid}_{kind}.png").write_bytes(base64.b64decode(encoded))
 
+def _load_non_dicom_slice(file_path: str) -> np.ndarray:
+    """Load a non-DICOM (.npy, .nii/.nii.gz, .png) upload as a validated 2D slice."""
+    lower_path = file_path.lower()
+    if lower_path.endswith(".npy"):
+        img_data = np.load(file_path, allow_pickle=False)
+    elif lower_path.endswith((".nii", ".nii.gz")):
+        import nibabel as nib
+        volume = np.asarray(nib.load(file_path).dataobj)
+        img_data = volume[..., volume.shape[-1] // 2] if volume.ndim == 3 else volume
+    elif lower_path.endswith(".png"):
+        import cv2
+        img_data = cv2.imread(file_path, cv2.IMREAD_GRAYSCALE)
+        if img_data is None:
+            raise ValueError("Uploaded PNG could not be decoded as an image.")
+    else:
+        raise ValueError("Unsupported analysis image format.")
+
+    if img_data.ndim == 3:
+        img_data = img_data[..., img_data.shape[-1] // 2]
+    if img_data.ndim != 2 or not img_data.size:
+        raise ValueError("Image must resolve to a non-empty 2D slice.")
+    return img_data
+
+
 # Shared singleton AI pipeline instance
 ai_pipeline = ArteryAnalysisPipeline(model_weights_path=str(settings.MODEL_WEIGHTS_PATH) if settings.MODEL_WEIGHTS_PATH else None, device="cpu")
 
@@ -66,22 +90,7 @@ async def run_case_analysis(
         if is_dicom:
             pipeline_results = await run_in_threadpool(ai_pipeline.process_case, file_path, is_dicom_path=True)
         else:
-            lower_path = file_path.lower()
-            if lower_path.endswith(".npy"):
-                img_data = np.load(file_path, allow_pickle=False)
-            elif lower_path.endswith((".nii", ".nii.gz")):
-                import nibabel as nib
-                volume = np.asarray(nib.load(file_path).dataobj)
-                img_data = volume[..., volume.shape[-1] // 2] if volume.ndim == 3 else volume
-            elif lower_path.endswith(".png"):
-                import cv2
-                img_data = cv2.imread(file_path, cv2.IMREAD_GRAYSCALE)
-                if img_data is None:
-                    raise ValueError("Uploaded PNG could not be decoded as an image.")
-            else:
-                raise ValueError("Unsupported analysis image format.")
-            if img_data.ndim == 3:
-                img_data = img_data[..., img_data.shape[-1] // 2]
+            img_data = _load_non_dicom_slice(file_path)
             pipeline_results = await run_in_threadpool(
                 ai_pipeline.process_case, img_data, pixel_spacing=(0.5, 0.5), is_dicom_path=False
             )
@@ -155,7 +164,7 @@ def get_model_benchmarks(
     }
 
 @router.post("/compare-live/{case_uid}")
-def run_live_model_comparison(
+async def run_live_model_comparison(
     case_uid: str,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
@@ -165,34 +174,18 @@ def run_live_model_comparison(
     case = get_accessible_case(case_uid, db, current_user)
 
     file_path = case.file_path
-    lower_path = file_path.lower()
     try:
-        if lower_path.endswith(".npy"):
-            img_data = np.load(file_path, allow_pickle=False)
-        elif lower_path.endswith((".nii", ".nii.gz")):
-            import nibabel as nib
-            volume = np.asarray(nib.load(file_path).dataobj)
-            img_data = volume[..., volume.shape[-1] // 2] if volume.ndim == 3 else volume
-        elif lower_path.endswith(".dcm"):
+        if file_path.lower().endswith(".dcm"):
             from ai_engine.preprocessing.dicom_loader import DicomLoader
             raw_pixel_array, _ = DicomLoader.read_dicom_file(file_path)
             img_data = DicomLoader.apply_cardiac_angio_window(raw_pixel_array)
-        elif lower_path.endswith(".png"):
-            import cv2
-            img_data = cv2.imread(file_path, cv2.IMREAD_GRAYSCALE)
-            if img_data is None:
-                raise ValueError("PNG could not be decoded as an image")
         else:
-            raise ValueError("Unsupported comparison image format")
-        if img_data.ndim == 3:
-            img_data = img_data[..., img_data.shape[-1] // 2]
-        if img_data.ndim != 2 or not img_data.size:
-            raise ValueError("Comparison requires a non-empty 2D image slice")
+            img_data = _load_non_dicom_slice(file_path)
     except Exception as exc:
         logger.warning("Live comparison input failed for case %s: %s", case_uid, exc)
         raise HTTPException(status_code=422, detail="Could not decode this case for model comparison.") from exc
 
-    results = ModelComparisonEngine.execute_live_comparison(img_data)
+    results = await run_in_threadpool(ModelComparisonEngine.execute_live_comparison, img_data)
     log_clinical_audit(
         user_id=str(current_user.id),
         role=current_user.role,
