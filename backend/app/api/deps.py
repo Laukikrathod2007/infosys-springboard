@@ -52,7 +52,7 @@ def require_roles(allowed_roles: List[str]):
 
 
 def can_access_case(user: User, case: Case) -> bool:
-    return user.role in CROSS_CASE_READ_ROLES or case.created_by_id == user.id
+    return bool(user.role in CROSS_CASE_READ_ROLES or case.created_by_id == user.id)
 
 
 def get_accessible_case(case_uid: str, db: Session, user: User) -> Case:
