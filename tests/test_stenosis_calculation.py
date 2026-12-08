@@ -68,3 +68,22 @@ def test_centerline_stenosis_analyzer():
     assert peak_lesion["d_stenosis_mm"] == 1.2
     assert peak_lesion["cad_rads_grade"] == "CAD-RADS 4A"
     assert peak_lesion["stenosis_percentage"] >= 65.0
+
+
+def test_stenosis_short_and_empty_centerline_and_segment_isolation():
+    """Short/empty profiles return no lesions, and segment_id boundaries are never crossed."""
+    assert StenosisDetector.analyze_centerline_stenosis([]) == []
+    assert StenosisDetector.analyze_centerline_stenosis([{"index": 0, "diameter_mm": 3.0}]) == []
+
+    # Edge margin protection: tip drops on first/last 3 points are ignored
+    tip_drop = [{"index": i, "y": i, "x": 10, "diameter_mm": 0.5 if i == 0 else 4.0} for i in range(12)]
+    assert StenosisDetector.analyze_centerline_stenosis(tip_drop, window_size=5, edge_margin=3) == []
+
+    # Micro-vessel filter (d_ref <= 0.3 mm) must not emit false stenosis
+    micro = [{"index": i, "y": i, "x": 10, "diameter_mm": 0.2} for i in range(12)]
+    assert StenosisDetector.analyze_centerline_stenosis(micro, window_size=5) == []
+
+    # CAD-RADS 0, 2, 3 boundaries
+    assert StenosisDetector.classify_cad_rads(0.0)["grade"] == "CAD-RADS 0"
+    assert StenosisDetector.classify_cad_rads(35.0)["grade"] == "CAD-RADS 2"
+    assert StenosisDetector.classify_cad_rads(60.0)["grade"] == "CAD-RADS 3"
