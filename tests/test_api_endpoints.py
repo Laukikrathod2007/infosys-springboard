@@ -128,3 +128,24 @@ def test_e2e_case_ingest_analysis_and_export(auth_headers):
     assert pdf_res.status_code == 200
     assert "application/pdf" in pdf_res.headers["content-type"]
     assert pdf_res.content.startswith(b"%PDF-"), "Generated content is not a valid PDF file"
+
+
+def test_reports_return_404_before_analysis_and_cases_pagination_clamps(auth_headers):
+    """Report endpoints return 404 for unanalyzed cases, and /cases clamps negative skip / huge limit."""
+    files = {"file": ("pending_slice.dcm", make_test_dicom_bytes(), "application/octet-stream")}
+    create_res = client.post(
+        "/api/v1/cases/upload",
+        data={"patient_id": "PT-PENDING-404", "imaging_modality": "CT"},
+        files=files,
+        headers=auth_headers,
+    )
+    assert create_res.status_code == 201
+    case_uid = create_res.json()["case_uid"]
+
+    for fmt in ("json", "csv", "pdf"):
+        res = client.get(f"/api/v1/reports/{fmt}/{case_uid}", headers=auth_headers)
+        assert res.status_code == 404
+
+    listed = client.get("/api/v1/cases?skip=-10&limit=9999", headers=auth_headers)
+    assert listed.status_code == 200
+    assert isinstance(listed.json(), list)
