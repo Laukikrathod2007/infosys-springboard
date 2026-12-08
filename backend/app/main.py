@@ -3,17 +3,20 @@ FastAPI Enterprise Application Entrypoint
 Mounts clinical API routers, initializes SQLite/PostgreSQL schema, and attaches audit telemetry.
 """
 
+import hmac
+import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from backend.app.core.config import settings
 from backend.app.core.database import engine, Base, auth_engine, AuthBase, ensure_schema
-from backend.app.api.v1 import auth, cases, analysis, reports, health
+from backend.app.api.v1 import auth, cases, analysis, reports, health, review
 from backend.app.core.logger import logger, log_development_action
+from backend.app.core import metrics
 from backend.app.api.v1.auth import seed_default_users
 
 # Initialize Both Separate Databases: Clinical Database and Auth Database
@@ -56,8 +59,20 @@ SECURITY_HEADERS = {
 @app.middleware("http")
 async def add_request_context_and_security_headers(request: Request, call_next):
     request_id = request.headers.get("x-request-id", "")[:64] or uuid.uuid4().hex[:16]
+    started = time.perf_counter()
     response = await call_next(request)
+    elapsed = time.perf_counter() - started
+    route_obj = request.scope.get("route")
+    route = getattr(route_obj, "path", None) or ("/static" if request.url.path.startswith("/static/") else "unmatched")
+    metrics.observe(request.method, route, response.status_code, elapsed)
+    if route.startswith(settings.API_V1_STR):
+        logger.info(
+            f"{request.method} {route} {response.status_code} {elapsed * 1000:.1f}ms",
+            extra={"request_id": request_id, "method": request.method, "route": route,
+                   "status": response.status_code, "duration_ms": round(elapsed * 1000, 1)},
+        )
     response.headers["X-Request-ID"] = request_id
+    response.headers["Server-Timing"] = f"app;dur={elapsed * 1000:.1f}"
     for header, value in SECURITY_HEADERS.items():
         response.headers.setdefault(header, value)
     if request.url.path.startswith(f"{settings.API_V1_STR}/") and not request.url.path.endswith("/health"):
@@ -88,12 +103,24 @@ def serve_dashboard():
         return FileResponse(str(index_file))
     return {"message": f"Welcome to {settings.PROJECT_NAME}", "docs": f"{settings.API_V1_STR}/docs"}
 
+@app.get("/metrics", include_in_schema=False)
+def prometheus_metrics(request: Request):
+    """Prometheus scrape target. Open in development; bearer token required elsewhere (404 if no token set)."""
+    if not settings.is_development:
+        token = settings.METRICS_TOKEN
+        supplied = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+        if not token or not hmac.compare_digest(supplied, token):
+            return Response(status_code=404)
+    return PlainTextResponse(metrics.render(), media_type="text/plain; version=0.0.4")
+
+
 # Include API v1 Routers
 app.include_router(health.router, prefix=settings.API_V1_STR)
 app.include_router(auth.router, prefix=settings.API_V1_STR)
 app.include_router(cases.router, prefix=settings.API_V1_STR)
 app.include_router(analysis.router, prefix=settings.API_V1_STR)
 app.include_router(reports.router, prefix=settings.API_V1_STR)
+app.include_router(review.router, prefix=settings.API_V1_STR)
 
 if __name__ == "__main__":
     import uvicorn

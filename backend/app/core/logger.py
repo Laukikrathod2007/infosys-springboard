@@ -6,10 +6,12 @@ Provides structured, HIPAA/GDPR-compliant non-PII logging for:
 3. System security and role-based audit trail.
 """
 
+import json
+import os
 import sys
 from pathlib import Path
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 # Setup log directory
 LOG_DIR = Path(__file__).resolve().parent.parent.parent.parent / "logs"
@@ -35,6 +37,24 @@ class ClinicalAuditFilter(logging.Filter):
                 break
         return True
 
+class JsonFormatter(logging.Formatter):
+    """One JSON object per line, for log collectors (Grafana Loki, CloudWatch, etc.)."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        entry = {
+            "ts": datetime.fromtimestamp(record.created, tz=timezone.utc).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "msg": record.getMessage(),
+        }
+        for key in ("request_id", "method", "route", "status", "duration_ms"):
+            if hasattr(record, key):
+                entry[key] = getattr(record, key)
+        if record.exc_info:
+            entry["exc"] = self.formatException(record.exc_info)
+        return json.dumps(entry, ensure_ascii=False)
+
+
 def setup_logger(name: str = "artery_stenosis_platform") -> logging.Logger:
     """Configures multi-sink logger for development and clinical operations."""
     logger = logging.getLogger(name)
@@ -45,7 +65,9 @@ def setup_logger(name: str = "artery_stenosis_platform") -> logging.Logger:
         console_handler = logging.StreamHandler(sys.stdout)
         console_handler.setLevel(logging.INFO)
         console_formatter = logging.Formatter(FORMAT_STR, datefmt=DATE_FORMAT)
-        console_handler.setFormatter(console_formatter)
+        # Read from the environment directly: importing settings here would create an import cycle.
+        json_console = os.environ.get("LOG_FORMAT", "text").lower() == "json"
+        console_handler.setFormatter(JsonFormatter() if json_console else console_formatter)
         console_handler.addFilter(ClinicalAuditFilter())
         logger.addHandler(console_handler)
 
