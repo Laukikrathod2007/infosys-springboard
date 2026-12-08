@@ -4,6 +4,7 @@ Reference: Oktay et al., "Attention U-Net: Learning Where to Look for the Pancre
 Specifically designed to focus gradients on thin arterial boundaries while suppressing background tissues.
 """
 
+from typing import List, Optional
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -60,7 +61,7 @@ class AttentionUNet(nn.Module):
     Complete Attention U-Net for Artery Segmentation.
     Supports 1-channel (CTA/XCA) input and outputs 1-channel binary segmentation logits.
     """
-    def __init__(self, in_channels: int = 1, out_channels: int = 1, features: list = None, attention: bool = True):
+    def __init__(self, in_channels: int = 1, out_channels: int = 1, features: Optional[List[int]] = None, attention: bool = True):
         super().__init__()
         self.attention = attention
         if features is None:

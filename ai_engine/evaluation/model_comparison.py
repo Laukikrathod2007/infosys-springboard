@@ -160,7 +160,7 @@ class ModelComparisonEngine:
 
         # --- A. Frangi Filter ---
         t0 = time.time()
-        frangi_resp = VesselEnhancer.apply_frangi_vesselness(norm_img, sigmas=[1.0, 2.0, 3.0])
+        frangi_resp = VesselEnhancer.apply_frangi_vesselness(norm_img, sigmas=(1.0, 2.0, 3.0))
         frangi_mask = (frangi_resp > 0.15).astype(np.uint8)
         frangi_latency = (time.time() - t0) * 1000.0
 
@@ -190,13 +190,13 @@ class ModelComparisonEngine:
         std_latency = (time.time() - t2) * 1000.0
 
         # Compute Comparative Metrics
-        if has_ground_truth:
+        frangi_metrics: Optional[Dict[str, float]] = None
+        std_metrics: Optional[Dict[str, float]] = None
+        att_metrics: Optional[Dict[str, float]] = None
+        if ground_truth_mask is not None:
             frangi_metrics = ClinicalEvaluationMetrics.compute_all_metrics(frangi_mask, ground_truth_mask)
             std_metrics = ClinicalEvaluationMetrics.compute_all_metrics(std_mask, ground_truth_mask)
             att_metrics = ClinicalEvaluationMetrics.compute_all_metrics(att_mask, ground_truth_mask)
-        else:
-            # Without a supplied reference mask, only inference time is measurable.
-            frangi_metrics = std_metrics = att_metrics = None
 
         def measured(metrics, key):
             return round(float(metrics[key]), 4) if metrics is not None else None
