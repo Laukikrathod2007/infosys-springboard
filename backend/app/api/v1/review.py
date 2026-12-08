@@ -5,7 +5,7 @@ Verdicts are append-only: a new verdict adds a row and the latest one per lesion
 They never change the model output, stored measurements or exported reports.
 """
 
-from typing import Optional
+from typing import Any, Dict, List, Optional, cast
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -54,8 +54,8 @@ def case_history(case_uid: str, db: Session = Depends(get_db), current_user: Use
         "runs": [{
             "id": a.id, "created_at": a.created_at, "model_version": a.model_version,
             "max_stenosis_percentage": a.max_stenosis_percentage,
-            "candidates": len([f for f in (a.stenosis_findings_json or []) if f.get("tier", "primary") == "primary"]),
-            "uncertain_vessel_fraction": (a.reliability_json or {}).get("uncertain_vessel_fraction"),
+            "candidates": len([f for f in cast(List[Dict[str, Any]], a.stenosis_findings_json or []) if f.get("tier", "primary") == "primary"]),
+            "uncertain_vessel_fraction": cast(Dict[str, Any], a.reliability_json or {}).get("uncertain_vessel_fraction"),
             "execution_time_seconds": a.execution_time_seconds,
         } for a in runs],
         # Audit details can contain free text; only structured fields are returned.
@@ -67,12 +67,12 @@ def case_history(case_uid: str, db: Session = Depends(get_db), current_user: Use
 def list_verdicts(case_uid: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """Verdict history for the latest analysis, plus the current verdict per lesion."""
     case = get_accessible_case(case_uid, db, current_user)
-    analysis = _latest_analysis(case.id, db)
+    analysis = _latest_analysis(cast(int, case.id), db)
     rows = (db.query(LesionReview).filter(LesionReview.analysis_id == analysis.id)
             .order_by(LesionReview.created_at.desc(), LesionReview.id.desc()).all())
-    current = {}
+    current: Dict[str, Dict[str, Any]] = {}
     for r in rows:
-        current.setdefault(r.lesion_id, _row(r))
+        current.setdefault(cast(str, r.lesion_id), _row(r))
     return {"analysis_id": analysis.id, "can_review": current_user.role in REVIEW_ROLES,
             "current": current, "history": [_row(r) for r in rows]}
 
@@ -84,8 +84,8 @@ def add_verdict(case_uid: str, body: VerdictIn, db: Session = Depends(get_db),
     if body.verdict not in VERDICTS:
         raise HTTPException(status_code=422, detail="Verdict must be confirmed, rejected or unsure.")
     case = get_accessible_case(case_uid, db, current_user)
-    analysis = _latest_analysis(case.id, db)
-    known = {f.get("lesion_id") for f in (analysis.stenosis_findings_json or [])}
+    analysis = _latest_analysis(cast(int, case.id), db)
+    known = {f.get("lesion_id") for f in cast(List[Dict[str, Any]], analysis.stenosis_findings_json or [])}
     if body.lesion_id not in known:
         raise HTTPException(status_code=404, detail="Unknown lesion for this analysis.")
     review = LesionReview(analysis_id=analysis.id, lesion_id=body.lesion_id, verdict=body.verdict,
@@ -94,6 +94,6 @@ def add_verdict(case_uid: str, body: VerdictIn, db: Session = Depends(get_db),
     db.add(review)
     db.commit()
     db.refresh(review)
-    log_clinical_audit(user_id=str(current_user.id), role=current_user.role, action="LESION_VERDICT_RECORDED",
+    log_clinical_audit(user_id=str(current_user.id), role=cast(str, current_user.role), action="LESION_VERDICT_RECORDED",
                        case_id=case_uid, details=f"{body.lesion_id}: {body.verdict}")
     return _row(review)
