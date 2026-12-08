@@ -79,3 +79,34 @@ def test_hipaa_deidentification_boundary():
     assert "patient_name" not in case_data
     assert "ssn" not in case_data
     assert "date_of_birth" not in case_data
+
+
+def test_login_throttle_lockout_and_reset():
+    """LoginThrottle locks after LOGIN_MAX_FAILURES and clears on reset()."""
+    from backend.app.core.config import settings
+    from backend.app.core.security import LoginThrottle
+
+    throttle = LoginThrottle()
+    assert throttle.seconds_locked("Doc@Cardio.ai", "127.0.0.1") == 0
+    for _ in range(settings.LOGIN_MAX_FAILURES):
+        throttle.record_failure("Doc@Cardio.ai", "127.0.0.1")
+
+    assert throttle.seconds_locked("doc@cardio.ai", "127.0.0.1") > 0
+    assert throttle.seconds_locked("other@cardio.ai", "127.0.0.1") == 0
+
+    throttle.reset("doc@cardio.ai", "127.0.0.1")
+    assert throttle.seconds_locked("doc@cardio.ai", "127.0.0.1") == 0
+
+
+def test_bcrypt_72_byte_password_limit():
+    """Passwords exceeding 72 UTF-8 bytes are rejected rather than silently truncated."""
+    import pytest
+    from backend.app.core.security import get_password_hash, verify_password
+
+    too_long = "a" * 73
+    with pytest.raises(ValueError, match="72 bytes"):
+        get_password_hash(too_long)
+
+    valid_hash = get_password_hash("a" * 72)
+    assert verify_password("a" * 72, valid_hash) is True
+    assert verify_password(too_long, valid_hash) is False
