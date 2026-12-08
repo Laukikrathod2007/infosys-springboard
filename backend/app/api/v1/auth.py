@@ -138,8 +138,9 @@ async def login_for_access_token(
         email = form.get("username") or form.get("email")
         password = form.get("password")
 
-    if not email or not password:
-        raise HTTPException(status_code=400, detail="Email and password are required.")
+    if not isinstance(email, str) or not isinstance(password, str) or not email.strip() or not password:
+        raise HTTPException(status_code=400, detail="Email and password must be non-empty strings.")
+    email = email.strip()
 
     client_host = request.client.host if request.client else "unknown"
     locked_for = login_throttle.seconds_locked(email, client_host)

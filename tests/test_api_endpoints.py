@@ -128,3 +128,27 @@ def test_e2e_case_ingest_analysis_and_export(auth_headers):
     assert pdf_res.status_code == 200
     assert "application/pdf" in pdf_res.headers["content-type"]
     assert pdf_res.content.startswith(b"%PDF-"), "Generated content is not a valid PDF file"
+
+
+def test_login_rejects_non_string_and_malformed_json():
+    """Login must return 400 (never 500 TypeError) on non-string credentials or malformed JSON."""
+    non_str = client.post("/api/v1/auth/login", json={"email": 12345, "password": ["bad"]})
+    assert non_str.status_code == 400
+
+    bad_json = client.post(
+        "/api/v1/auth/login",
+        content=b"{not-valid-json",
+        headers={"Content-Type": "application/json"},
+    )
+    assert bad_json.status_code == 400
+
+
+def test_upload_rejects_invalid_npy(auth_headers):
+    """NumPy uploads must be valid non-pickle 2D/3D arrays before creating a case record."""
+    bad_npy = client.post(
+        "/api/v1/cases/upload",
+        data={"patient_id": "PT-BAD-NPY", "imaging_modality": "CT"},
+        files={"file": ("fake.npy", b"corrupt-npy-bytes", "application/octet-stream")},
+        headers=auth_headers,
+    )
+    assert bad_npy.status_code == 422
