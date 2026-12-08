@@ -128,3 +128,23 @@ def test_e2e_case_ingest_analysis_and_export(auth_headers):
     assert pdf_res.status_code == 200
     assert "application/pdf" in pdf_res.headers["content-type"]
     assert pdf_res.content.startswith(b"%PDF-"), "Generated content is not a valid PDF file"
+
+
+def test_pdf_export_escapes_xml_characters_in_patient_id(auth_headers):
+    """ReportLab Paragraph must safely escape XML characters (<, >, &) in patient metadata."""
+    files = {"file": ("xml_slice.dcm", make_test_dicom_bytes(), "application/octet-stream")}
+    create_res = client.post(
+        "/api/v1/cases/upload",
+        data={"patient_id": "PT-<TEST>&001", "imaging_modality": "CT"},
+        files=files,
+        headers=auth_headers,
+    )
+    assert create_res.status_code == 201
+    case_uid = create_res.json()["case_uid"]
+
+    run_res = client.post(f"/api/v1/analysis/run/{case_uid}", headers=auth_headers)
+    assert run_res.status_code == 200
+
+    pdf_res = client.get(f"/api/v1/reports/pdf/{case_uid}", headers=auth_headers)
+    assert pdf_res.status_code == 200
+    assert pdf_res.content.startswith(b"%PDF-")

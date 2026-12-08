@@ -4,8 +4,9 @@ Generates formal clinician reports with CAD-RADS categorization and required dis
 Supports PDF, CSV, and JSON export formats.
 """
 
-import io
 import csv
+import io
+from typing import Any, Dict, List, cast
 from xml.sax.saxutils import escape
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
@@ -50,7 +51,7 @@ def export_json_report(
         "regulatory_disclaimer": "AI-ASSISTED CLINICAL DECISION-SUPPORT REPORT. For investigational and research decision-support only. Not a standalone primary diagnostic decision."
     }
 
-    log_clinical_audit(user_id=str(current_user.id), role=current_user.role, action="REPORT_EXPORTED_JSON", case_id=case_uid)
+    log_clinical_audit(user_id=str(current_user.id), role=cast(str, current_user.role), action="REPORT_EXPORTED_JSON", case_id=case_uid)
     return report
 
 @router.get("/csv/{case_uid}")
@@ -69,7 +70,7 @@ def export_csv_report(
     csv_output = io.StringIO(newline="")
     writer = csv.writer(csv_output)
     writer.writerow(["lesion_id", "centerline_index", "stenosis_diameter_mm", "ref_diameter_mm", "stenosis_pct", "cad_rads", "severity", "confidence"])
-    findings = analysis.stenosis_findings_json or []
+    findings = cast(List[Dict[str, Any]], analysis.stenosis_findings_json or [])
     if findings:
         for lesion in findings:
             row = [lesion.get(key, "") for key in (
@@ -82,7 +83,7 @@ def export_csv_report(
         writer.writerow(["NO_LESION", "N/A", "N/A", "N/A", 0.0, "CAD-RADS 0", "Normal", 1.0])
 
     csv_data = csv_output.getvalue()
-    log_clinical_audit(user_id=str(current_user.id), role=current_user.role, action="REPORT_EXPORTED_CSV", case_id=case_uid)
+    log_clinical_audit(user_id=str(current_user.id), role=cast(str, current_user.role), action="REPORT_EXPORTED_CSV", case_id=case_uid)
     return Response(content=csv_data, media_type="text/csv", headers={"Content-Disposition": f"attachment; filename=stenosis_report_{case_uid}.csv"})
 
 @router.get("/pdf/{case_uid}")
@@ -242,7 +243,7 @@ def export_pdf_report(
         Paragraph("Confidence", cell_bold)
     ]
     lesion_rows = [lesion_headers]
-    findings = analysis.stenosis_findings_json or []
+    findings = cast(List[Dict[str, Any]], analysis.stenosis_findings_json or [])
     if findings:
         for lesion in findings:
             lesion_rows.append([
@@ -297,7 +298,7 @@ def export_pdf_report(
     buffer.seek(0)
     pdf_bytes = buffer.getvalue()
 
-    log_clinical_audit(user_id=str(current_user.id), role=current_user.role, action="REPORT_EXPORTED_PDF", case_id=case_uid)
+    log_clinical_audit(user_id=str(current_user.id), role=cast(str, current_user.role), action="REPORT_EXPORTED_PDF", case_id=case_uid)
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
