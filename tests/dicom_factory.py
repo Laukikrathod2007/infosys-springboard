@@ -33,5 +33,5 @@ def make_test_dicom_bytes() -> bytes:
     image[8:56, 30:34] = 120
     dataset.PixelData = image.tobytes()
     output = BytesIO()
-    dataset.save_as(output, write_like_original=False)
+    dataset.save_as(output, enforce_file_format=True)
     return output.getvalue()
