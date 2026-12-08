@@ -55,7 +55,9 @@ def main() -> None:
     parser.add_argument("--data-dir", type=Path, default=None, help="Extracted arcade/syntax directory")
     parser.add_argument("--split", default="test", choices=["train", "val", "test"])
     parser.add_argument("--weights", type=Path, default=Path("ai_engine/weights/attention_unet_arcade.pth"))
+    parser.add_argument("--model", choices=["attention", "plain"], default="attention")
     parser.add_argument("--threshold", type=float, default=0.45)
+    parser.add_argument("--tta", action="store_true", help="Flip test-time augmentation (3 passes)")
     parser.add_argument("--image-size", type=int, default=256)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--output", type=Path, default=Path("ai_engine/weights/evaluation_report.json"))
@@ -78,7 +80,7 @@ def main() -> None:
     dataset = ArcadeCocoSegmentationDataset(images_dir, ann_file, image_size=args.image_size, augment=False)
     count = len(dataset) if args.limit is None else min(args.limit, len(dataset))
 
-    model = AttentionUNet(in_channels=1, out_channels=1)
+    model = AttentionUNet(in_channels=1, out_channels=1, attention=args.model == "attention")
     model.load_state_dict(torch.load(args.weights, map_location="cpu", weights_only=True))
     model.eval()
 
@@ -88,7 +90,12 @@ def main() -> None:
             image, mask = dataset[idx]
             raw = (image.squeeze().numpy() * 255.0).astype(np.uint8)
             tensor, _ = prepare_model_input(raw, image_size=args.image_size)
-            prob = torch.sigmoid(model(torch.from_numpy(tensor)[None, None])).squeeze().numpy()
+            x = torch.from_numpy(tensor)[None, None]
+            if args.tta:  # average over identity + horizontal + vertical flips
+                prob = (torch.sigmoid(model(x)) + torch.sigmoid(model(x.flip(-1))).flip(-1)
+                        + torch.sigmoid(model(x.flip(-2))).flip(-2)).squeeze().numpy() / 3.0
+            else:
+                prob = torch.sigmoid(model(x)).squeeze().numpy()
             pred = prob > args.threshold
             gt = mask.squeeze().numpy() > 0.5
             inter = float(np.logical_and(pred, gt).sum())
@@ -122,6 +129,8 @@ def main() -> None:
         "images_evaluated": len(per_image),
         "image_size": args.image_size,
         "threshold": args.threshold,
+        "tta": args.tta,
+        "model": args.model,
         "checkpoint": str(args.weights),
         "checkpoint_sha256": sha256_of(args.weights),
         "metrics": {key: stat(key) for key in ("dice", "iou", "precision", "recall", "specificity", "pixel_accuracy",

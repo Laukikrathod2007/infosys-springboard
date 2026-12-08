@@ -133,6 +133,8 @@ def main():
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--image-size", type=int, default=256)
     parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--model", choices=["attention", "plain"], default="attention",
+                        help="'plain' = same U-Net without attention gates (ablation baseline)")
     parser.add_argument(
         "--output",
         type=Path,
@@ -153,7 +155,7 @@ def main():
     train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, num_workers=2, pin_memory=torch.cuda.is_available())
     val_loader = DataLoader(val_ds, batch_size=args.batch_size, shuffle=False, num_workers=2, pin_memory=torch.cuda.is_available())
 
-    model = AttentionUNet(in_channels=1, out_channels=1).to(device)
+    model = AttentionUNet(in_channels=1, out_channels=1, attention=args.model == "attention").to(device)
     criterion = DiceBCELoss(bce_weight=0.4)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)

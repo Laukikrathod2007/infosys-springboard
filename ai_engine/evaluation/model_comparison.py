@@ -87,6 +87,23 @@ class ModelComparisonEngine:
             "evaluated_at": report.get("evaluated_at"),
         }
 
+    STENOSIS_REPORT = Path(__file__).resolve().parent.parent / "weights" / "stenosis_evaluation.json"
+
+    @classmethod
+    def lesion_summary(cls) -> Optional[Dict[str, Any]]:
+        """Measured lesion-localisation result (ARCADE stenosis test split), or None if not evaluated."""
+        try:
+            r = json.loads(cls.STENOSIS_REPORT.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        det, base = r.get("detector", {}), r.get("random_baseline", {})
+        return {
+            "split": r.get("split"), "images": r.get("images"), "labelled_lesions": r.get("labelled_lesions"),
+            "precision": det.get("precision"), "recall": det.get("recall"), "f1": det.get("f1"),
+            "baseline_f1": base.get("f1"), "f1_gain_ci95": r.get("detector_minus_baseline_ci95", {}).get("f1"),
+            "settings": r.get("settings"),
+        }
+
     @staticmethod
     def _row(model_id, name, category, status, params=None, metrics=None):
         m = metrics or {}

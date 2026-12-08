@@ -1,0 +1,61 @@
+{
+  "evaluated_at": "2026-12-02T16:37:56.942151+00:00",
+  "dataset": "ARCADE (MICCAI 2023) syntax task",
+  "split": "test",
+  "images_evaluated": 300,
+  "image_size": 256,
+  "threshold": 0.45,
+  "tta": true,
+  "model": "attention",
+  "checkpoint": "ai_engine\\weights\\attention_unet_arcade.pth",
+  "checkpoint_sha256": "981ca890e6906a562a9e50c5fcec32b7fc1d1ea814932183b9b38ab7b4c1bc5f",
+  "metrics": {
+    "dice": {
+      "mean": 0.7375,
+      "std": 0.1269,
+      "median": 0.7659
+    },
+    "iou": {
+      "mean": 0.5987,
+      "std": 0.1465,
+      "median": 0.6206
+    },
+    "precision": {
+      "mean": 0.7777,
+      "std": 0.1544,
+      "median": 0.8164
+    },
+    "recall": {
+      "mean": 0.7244,
+      "std": 0.1407,
+      "median": 0.7477
+    },
+    "specificity": {
+      "mean": 0.9918,
+      "std": 0.0071,
+      "median": 0.9942
+    },
+    "pixel_accuracy": {
+      "mean": 0.9818,
+      "std": 0.0099,
+      "median": 0.9836
+    },
+    "hausdorff_px": {
+      "mean": 54.0191,
+      "std": 28.5976,
+      "median": 46.5081
+    },
+    "hd95_px": {
+      "mean": 32.9828,
+      "std": 24.8991,
+      "median": 26.4008
+    },
+    "assd_px": {
+      "mean": 6.4429,
+      "std": 6.3298,
+      "median": 4.2911
+    }
+  },
+  "distance_units": "pixels at 256x256 model resolution (512x512 source: multiply by 2); ARCADE has no mm spacing",
+  "caveat": "2D vessel-segmentation overlap on X-ray angiography. Not a clinical stenosis-grading validation."
+}
