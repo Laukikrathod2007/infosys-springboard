@@ -95,6 +95,21 @@ def test_e2e_case_ingest_analysis_and_export(auth_headers):
     assert "cad_rads_grade" in analysis
     assert "max_stenosis_percentage" in analysis
 
+    # 2b. Reliability and per-lesion evidence are stored; crops are files, never base64 in the database.
+    reliability = analysis["reliability_json"]
+    assert reliability is not None and "uncertain_vessel_fraction" in reliability
+    for finding in analysis["stenosis_findings_json"] or []:
+        assert "crop_png_b64" not in finding
+        assert finding["tier"] in ("primary", "additional")
+    for kind in ("segmentation", "uncertainty", "gradcam"):
+        overlay = client.get(f"/api/v1/analysis/overlay/{case_uid}/{kind}", headers=auth_headers)
+        assert overlay.status_code == 200 and overlay.content.startswith(b"\x89PNG")
+    if analysis["stenosis_findings_json"]:
+        crop = client.get(f"/api/v1/analysis/overlay/{case_uid}/lesion-1", headers=auth_headers)
+        assert crop.status_code == 200 and crop.content.startswith(b"\x89PNG")
+    for bad in ("lesion-0", "lesion-21", "..%2Fsecret", "lesion-1.png"):
+        assert client.get(f"/api/v1/analysis/overlay/{case_uid}/{bad}", headers=auth_headers).status_code == 404
+
     # 3. Export JSON Report
     json_res = client.get(f"/api/v1/reports/json/{case_uid}", headers=auth_headers)
     assert json_res.status_code == 200

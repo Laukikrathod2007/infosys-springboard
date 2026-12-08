@@ -110,6 +110,7 @@ function showLandingView() {
   if (navLinks) navLinks.classList.remove('hidden');
   if (facBadge) facBadge.classList.add('hidden');
   if (dashBadges) dashBadges.classList.add('hidden');
+  document.body.classList.remove('in-workspace');
 
   renderUserHeader();
   initLandingSandbox(); initHeartCanvas3D();
@@ -491,11 +492,10 @@ function showDashboardView() {
   if (secDash) { secDash.classList.remove('hidden'); secDash.classList.add('active'); }
 
   const navLinks = document.getElementById('landing-nav-links');
-  const facBadge = document.getElementById('dashboard-facility-badge');
   const dashBadges = document.getElementById('dashboard-header-badges');
   if (navLinks) navLinks.classList.add('hidden');
-  if (facBadge) facBadge.classList.remove('hidden');
   if (dashBadges) dashBadges.classList.remove('hidden');
+  document.body.classList.add('in-workspace');
 
   renderUserHeader();
   refreshCasesList();
@@ -511,11 +511,13 @@ async function refreshSystemStatus() {
     if (!response.ok) throw new Error('Service unavailable');
     const health = await response.json();
     const trained = health.trained_checkpoint_loaded === true;
-    if (statusBadge) statusBadge.textContent = trained ? 'Research mode · checkpoint loaded' : 'Demo mode · no trained checkpoint';
-    if (modelStatus) modelStatus.textContent = trained ? 'Loaded' : 'Not configured';
-    if (modelNote) modelNote.textContent = trained ? 'Investigational; validation still required' : 'Untrained demo inference only';
+    if (statusBadge) {
+      statusBadge.innerHTML = `<i></i>${trained ? 'Trained model loaded · research use' : 'Demo mode · no trained model'}`;
+      statusBadge.classList.toggle('warn', !trained);
+    }
+    wsHealth = health;
   } catch (_) {
-    if (statusBadge) statusBadge.textContent = 'Service unavailable';
+    if (statusBadge) { statusBadge.innerHTML = '<i></i>Service unavailable'; statusBadge.classList.add('warn'); }
     if (modelStatus) modelStatus.textContent = 'Unavailable';
     if (modelNote) modelNote.textContent = 'Could not check model status';
   }
@@ -532,6 +534,7 @@ function showAuthView() {
   if (secLanding) { secLanding.classList.add('hidden'); secLanding.classList.remove('active'); }
   if (secAuth) { secAuth.classList.remove('hidden'); secAuth.classList.add('active'); }
   if (secDash) { secDash.classList.add('hidden'); secDash.classList.remove('active'); }
+  document.body.classList.remove('in-workspace');
 
   const navLinks = document.getElementById('landing-nav-links');
   const facBadge = document.getElementById('dashboard-facility-badge');
@@ -1016,201 +1019,629 @@ function handleLogout() {
 // ================= CASES MANAGEMENT =================
 
 async function refreshCasesList() {
-  const tbody = document.getElementById('cases-tbody');
-  const countBadge = document.getElementById('cases-count-badge');
-
+  const list = document.getElementById('case-list');
   try {
-    const res = await fetch(`${API_BASE}/cases`, {
-      headers: { 'Authorization': `Bearer ${authToken}` }
-    });
-
-    if (res.status === 401) {
-      handleLogout();
-      return;
-    }
-
+    const res = await fetch(`${API_BASE}/cases`, { headers: { 'Authorization': `Bearer ${authToken}` } });
+    if (res.status === 401) { handleLogout(); return; }
     const cases = await res.json();
     currentCases = cases;
-    countBadge.textContent = `${cases.length} Cases`;
     updateSaaSStatsRibbon(cases);
-
     renderCasesTable(cases);
-
-    // If a case is already selected, keep it active
     if (selectedCase) {
       const updated = cases.find(c => c.case_uid === selectedCase.case_uid);
-      if (updated) selectCase(updated.case_uid);
-    } else if (cases.length > 0) {
-      selectCase(cases[0].case_uid);
+      if (updated) selectCase(updated.case_uid, wsTab);
+    } else {
+      showWorkspaceHome();  // start on the home screen, not an arbitrary case
     }
-
   } catch (err) {
     console.error('Failed to load cases:', err);
-    tbody.innerHTML = `<tr><td colspan="5" class="empty-state" style="color:var(--rose);">Failed to connect to backend API server.</td></tr>`;
+    if (list) list.innerHTML = '<p class="ws-empty ws-error">Could not reach the API server.</p>';
   }
 }
 
 function updateSaaSStatsRibbon(cases) {
-  const elTotal = document.getElementById('kpi-total-cases');
-  const elCrit = document.getElementById('kpi-critical-cases');
-  if (elTotal) elTotal.textContent = cases.length;
-  
-  if (elCrit) {
-    const completedCount = cases.filter(c => c.analysis_status === 'COMPLETED').length;
-    elCrit.textContent = completedCount;
-  }
+  const el = document.getElementById('cases-count-badge');
+  if (el) el.textContent = cases.length;
+}
+
+// ================= WORKSPACE HOME (shown when no case is open) =================
+let wsHealth = null;
+let wsEval = null;
+
+async function loadWorkspaceFacts() {
+  const auth = { headers: { 'Authorization': `Bearer ${authToken}` } };
+  const [h, e] = await Promise.allSettled([
+    fetch(`${API_BASE}/health`).then(r => r.ok ? r.json() : null),
+    fetch(`${API_BASE}/analysis/comparison`, auth).then(r => r.ok ? r.json() : null),
+  ]);
+  wsHealth = h.status === 'fulfilled' ? h.value : null;
+  wsEval = e.status === 'fulfilled' ? e.value : null;
+}
+
+function showWorkspaceHome() {
+  selectedCase = null;
+  wsAnalysis = null;
+  document.querySelectorAll('.ws-case').forEach(el => { el.classList.remove('active'); el.setAttribute('aria-selected', 'false'); });
+  renderWorkspaceHome();
+  if (!wsEval) loadWorkspaceFacts().then(() => { if (!selectedCase) renderWorkspaceHome(); });
+}
+
+function relTime(iso) {
+  const t = new Date(iso).getTime();
+  if (!t) return '';
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return `${Math.floor(s / 86400)} d ago`;
+}
+
+function renderWorkspaceHome() {
+  const body = document.getElementById('inspect-body');
+  if (!body) return;
+  const cases = currentCases || [];
+  const by = s => cases.filter(c => c.analysis_status === s).length;
+  const done = by('COMPLETED'), failed = by('FAILED');
+  const waiting = cases.length - done - failed - by('PROCESSING');
+  const name = (currentUser && (currentUser.full_name || currentUser.email)) || 'there';
+  const hour = new Date().getHours();
+  const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const trained = wsHealth ? wsHealth.trained_checkpoint_loaded === true : null;
+
+  // Seven-day intake, from case creation dates.
+  const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (6 - i)); return d; });
+  const counts = days.map(d => cases.filter(c => { const t = new Date(c.created_at); return t >= d && t < new Date(d.getTime() + 864e5); }).length);
+  const peak = Math.max(1, ...counts);
+  const bars = days.map((d, i) => `
+    <div class="wh-bar" title="${counts[i]} case${counts[i] === 1 ? '' : 's'}">
+      <i style="height:${Math.max(4, (counts[i] / peak) * 100)}%" class="${counts[i] ? '' : 'zero'}"></i>
+      <span>${d.toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 2)}</span>
+    </div>`).join('');
+
+  // Status donut.
+  const segs = [[done, '#235347'], [waiting, '#C9D8CD'], [failed, '#C8574A']];
+  let acc = 0;
+  const total = Math.max(1, cases.length);
+  const arcs = segs.map(([n, col]) => {
+    const len = (n / total) * 100;
+    const arc = n ? `<circle r="15.915" cx="18" cy="18" fill="none" stroke="${col}" stroke-width="4" stroke-dasharray="${len} ${100 - len}" stroke-dashoffset="${-acc}" />` : '';
+    acc += len;
+    return arc;
+  }).join('');
+
+  const seg = wsEval && wsEval.models && wsEval.models.find(m => m.model_id === 'attention_unet');
+  const les = wsEval && wsEval.lesion_localisation;
+  const pct = v => (v == null ? '–' : (v * 100).toFixed(1) + '%');
+  const num = v => (v == null ? '–' : Number(v).toFixed(3));
+
+  const recent = [...cases].sort((p, q) => new Date(q.created_at) - new Date(p.created_at)).slice(0, 6);
+  const next = cases.find(c => c.analysis_status !== 'COMPLETED');
+
+  body.innerHTML = `
+    <header class="wh-hero">
+      <div>
+        <span class="ws-crumb">Workspace</span>
+        <h2>${greet}, ${escapeHtml(name.split(',')[0])}</h2>
+        <p>${cases.length ? `${cases.length} case${cases.length === 1 ? '' : 's'} in your workspace. ${waiting ? `${waiting} still need${waiting === 1 ? 's' : ''} an analysis.` : 'Every case has been analysed.'}` : 'No cases yet. Upload an angiogram to start.'}</p>
+      </div>
+      <div class="wh-hero-actions">
+        ${next ? `<button class="btn btn-secondary" onclick="selectCase('${escapeHtml(next.case_uid)}','overview')">Open next unanalysed</button>` : ''}
+        <button class="btn btn-primary" onclick="openUploadModal()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg> New case</button>
+      </div>
+    </header>
+
+    <section class="wh-kpis">
+      <div class="wh-kpi"><span>Cases</span><b>${cases.length}</b><em>visible to your account</em></div>
+      <div class="wh-kpi"><span>Analysed</span><b>${done}</b><em>${cases.length ? Math.round((done / cases.length) * 100) : 0}% of cases</em></div>
+      <div class="wh-kpi"><span>Waiting</span><b>${waiting}</b><em>uploaded, not analysed</em></div>
+      <div class="wh-kpi ${trained === false ? 'warn' : ''}"><span>Model</span><b>${trained == null ? '…' : trained ? 'Ready' : 'Demo'}</b><em>${trained ? 'trained ARCADE checkpoint' : trained === false ? 'no trained checkpoint' : 'checking'}</em></div>
+    </section>
+
+    <section class="wh-grid">
+      <div class="wh-card">
+        <div class="wh-card-head"><h4>Case intake</h4><span>last 7 days</span></div>
+        <div class="wh-bars">${bars}</div>
+      </div>
+      <div class="wh-card">
+        <div class="wh-card-head"><h4>Case status</h4><span>${cases.length} total</span></div>
+        <div class="wh-donut">
+          <svg viewBox="0 0 36 36" role="img" aria-label="${done} analysed, ${waiting} waiting, ${failed} failed">
+            <circle r="15.915" cx="18" cy="18" fill="none" stroke="var(--paper-2)" stroke-width="4"/>${arcs}
+            <text x="18" y="19.5" text-anchor="middle">${cases.length ? Math.round((done / cases.length) * 100) : 0}%</text>
+          </svg>
+          <ul>
+            <li><i style="background:#235347"></i>Analysed <b>${done}</b></li>
+            <li><i style="background:#C9D8CD"></i>Waiting <b>${waiting}</b></li>
+            <li><i style="background:#C8574A"></i>Failed <b>${failed}</b></li>
+          </ul>
+        </div>
+      </div>
+      <div class="wh-card wh-model">
+        <div class="wh-card-head"><h4>Model performance</h4><span>measured, ARCADE test split</span></div>
+        ${seg ? `
+        <div class="wh-metric"><div><b>${num(seg.dice_similarity_coefficient)}</b><span>Dice &middot; vessel overlap</span></div><i class="wh-meter"><i style="width:${(seg.dice_similarity_coefficient || 0) * 100}%"></i></i></div>
+        ${les ? `<div class="wh-metric"><div><b>${pct(les.recall)}</b><span>lesions found (recall)</span></div><i class="wh-meter"><i style="width:${(les.recall || 0) * 100}%"></i></i></div>
+        <div class="wh-metric"><div><b>${pct(les.precision)}</b><span>candidates that were real</span></div><i class="wh-meter amber"><i style="width:${(les.precision || 0) * 100}%"></i></i></div>` : ''}
+        <p class="wh-fine">300 unseen images each. ${les ? `Lesion F1 ${num(les.f1)} vs ${num(les.baseline_f1)} for random placement.` : ''}</p>` : '<p class="rv-muted">No evaluation report found.</p>'}
+        <button class="wh-link" onclick="openModelComparisonModal()">Full evaluation &rarr;</button>
+      </div>
+    </section>
+
+    <section class="wh-grid wh-grid-2">
+      <div class="wh-card">
+        <div class="wh-card-head"><h4>Recent cases</h4><span>newest first</span></div>
+        ${recent.length ? `<div class="wh-table">
+          ${recent.map(c => `
+            <button class="wh-row" onclick="selectCase('${escapeHtml(c.case_uid)}')">
+              <span class="wh-row-main"><b>${escapeHtml(c.patient_id)}</b><em>${escapeHtml(c.case_uid)}</em></span>
+              <span class="wh-row-mod">${escapeHtml(c.imaging_modality)}</span>
+              <span class="ws-st ws-st-${statusKey(c.analysis_status)}">${escapeHtml(statusLabel(c.analysis_status))}</span>
+              <span class="wh-row-time">${escapeHtml(relTime(c.created_at))}</span>
+            </button>`).join('')}
+        </div>` : '<p class="rv-muted">Nothing here yet.</p>'}
+      </div>
+      <div class="wh-card">
+        <div class="wh-card-head"><h4>How a case works</h4><span>about 1 to 3 s on CPU</span></div>
+        <ol class="wh-flow">
+          <li><b>Upload</b><span>DICOM, PNG, NIfTI or NumPy. DICOM identifiers are removed.</span></li>
+          <li><b>Analyse</b><span>Vessel mask, centerline, width profile and uncertainty map.</span></li>
+          <li><b>Review</b><span>Up to 5 ranked candidates, each with a zoomed crop and diameter graph.</span></li>
+          <li><b>Export</b><span>PDF, CSV or JSON, each with the research-use notice.</span></li>
+        </ol>
+      </div>
+    </section>
+    <p class="ws-fine">Research prototype. Not clinically validated. Do not use for patient care.</p>`;
 }
 
 function handleCaseSearch(e) {
-  const query = e.target.value.toLowerCase().trim();
-  if (!query) {
-    renderCasesTable(currentCases);
-    return;
-  }
-  const filtered = currentCases.filter(c => 
-    c.case_uid.toLowerCase().includes(query) ||
-    (c.patient_id && c.patient_id.toLowerCase().includes(query)) ||
-    (c.imaging_modality && c.imaging_modality.toLowerCase().includes(query)) ||
-    (c.analysis_status && c.analysis_status.toLowerCase().includes(query))
-  );
-  renderCasesTable(filtered);
+  const q = e.target.value.toLowerCase().trim();
+  renderCasesTable(!q ? currentCases : currentCases.filter(c =>
+    [c.case_uid, c.patient_id, c.imaging_modality, c.analysis_status].some(v => v && String(v).toLowerCase().includes(q))));
 }
 
-function renderCasesTable(cases) {
-  const tbody = document.getElementById('cases-tbody');
-  if (!tbody) return;
+const CASE_STATUS_LABEL = { COMPLETED: 'Analysed', PENDING: 'Not analysed', PROCESSING: 'Running', FAILED: 'Failed', UPLOADED: 'Not analysed' };
+const statusLabel = s => CASE_STATUS_LABEL[s] || (s ? s.charAt(0) + s.slice(1).toLowerCase() : 'Unknown');
+const statusKey = s => String(s || 'unknown').toLowerCase().replace(/[^a-z0-9_-]/g, '');
 
-  if (cases.length === 0) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="5" class="empty-state">
-          No matching patient studies found.
-        </td>
-      </tr>
-    `;
+function renderCasesTable(cases) {
+  const list = document.getElementById('case-list');
+  if (!list) return;
+  if (!cases.length) {
+    list.innerHTML = '<p class="ws-empty">No cases match.</p>';
     return;
   }
-
-  tbody.innerHTML = cases.map(c => {
-    const uid = escapeHtml(c.case_uid);
-    const status = escapeHtml(c.analysis_status || 'UNKNOWN');
-    const statusClass = String(c.analysis_status || 'unknown').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  list.innerHTML = cases.map(c => {
+    const on = selectedCase && selectedCase.case_uid === c.case_uid;
     return `
-      <tr class="${selectedCase && selectedCase.case_uid === c.case_uid ? 'selected' : ''}">
-        <td style="font-family: var(--font-mono); font-weight:600; color:var(--primary);">${uid}</td>
-        <td><strong>${escapeHtml(c.patient_id)}</strong> <span style="font-size:0.75rem; color:var(--text-dim);">(${escapeHtml(c.gender || 'N/A')}, ${escapeHtml(c.age ?? 'N/A')}y)</span></td>
-        <td><span class="badge" style="background:rgba(255,255,255,0.06); font-size:0.75rem;">${escapeHtml(c.imaging_modality)}</span></td>
-        <td><span class="case-badge-status status-${statusClass}">${status}</span></td>
-        <td><button class="btn btn-secondary" data-case-uid="${uid}" style="padding:4px 8px; font-size:0.72rem;">Inspect</button></td>
-      </tr>
-    `;
+      <button class="ws-case${on ? ' active' : ''}" role="option" aria-selected="${on}" data-case-uid="${escapeHtml(c.case_uid)}">
+        <span class="ws-case-top"><b>${escapeHtml(c.patient_id)}</b><span class="ws-st ws-st-${statusKey(c.analysis_status)}">${escapeHtml(statusLabel(c.analysis_status))}</span></span>
+        <span class="ws-case-sub">${escapeHtml(c.case_uid)} &middot; ${escapeHtml(c.imaging_modality)}${c.created_at ? ` &middot; ${escapeHtml(relTime(c.created_at))}` : ''}</span>
+      </button>`;
   }).join('');
-  tbody.onclick = (event) => {
-    const button = event.target.closest('[data-case-uid]');
-    if (button) selectCase(button.dataset.caseUid);
+  list.onclick = (event) => {
+    const item = event.target.closest('[data-case-uid]');
+    if (item) selectCase(item.dataset.caseUid);
   };
 }
 
-async function selectCase(caseUid) {
+// ================= CASE WORKSPACE (Overview / Review / Report) =================
+let wsTab = 'overview';
+let wsAnalysis = null;
+
+async function selectCase(caseUid, tab) {
   const c = currentCases.find(item => item.case_uid === caseUid);
   if (!c) return;
+  const switching = !selectedCase || selectedCase.case_uid !== caseUid;
   selectedCase = c;
+  document.querySelectorAll('.ws-case').forEach(el => {
+    const on = el.dataset.caseUid === caseUid;
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-selected', on);
+  });
 
-  // Highlight row in table
-  const rows = document.querySelectorAll('#cases-tbody tr');
-  rows.forEach(r => r.classList.remove('selected'));
-  const activeRow = Array.from(rows).find(r => r.textContent.includes(caseUid));
-  if (activeRow) activeRow.classList.add('selected');
-
-  const inspectTitle = document.getElementById('inspect-title');
-  const inspectActions = document.getElementById('inspect-actions');
-  const inspectBody = document.getElementById('inspect-body');
-
-  inspectTitle.textContent = `Case: ${c.case_uid}`;
-  inspectActions.innerHTML = `
-    <button class="btn btn-primary" onclick="runAnalysis('${c.case_uid}')" id="btn-run-analysis" style="font-size:0.8rem; padding:6px 12px;">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-      <span>Run Preprocessing & AI Analysis</span>
-    </button>
-  `;
-
-  // Fetch latest analysis if already processed
-  let analysisHtml = '';
-  let activeAnalysisData = null;
+  wsAnalysis = null;
   try {
-    const aRes = await fetch(`${API_BASE}/analysis/case/${c.case_uid}`, {
-      headers: { 'Authorization': `Bearer ${authToken}` }
-    });
-    if (aRes.ok) {
-      const a = await aRes.json();
-      activeAnalysisData = a;
-      analysisHtml = renderAnalysisFindings(a);
-    }
-  } catch (e) {
-    // No analysis record yet
-  }
+    const aRes = await fetch(`${API_BASE}/analysis/case/${encodeURIComponent(c.case_uid)}`, { headers: { 'Authorization': `Bearer ${authToken}` } });
+    if (aRes.ok) wsAnalysis = await aRes.json();
+  } catch (e) { /* no analysis yet */ }
 
-  inspectBody.innerHTML = `
-    <div class="case-details-header">
+  wsTab = tab || (switching ? (wsAnalysis ? 'review' : 'overview') : wsTab);
+  if (!wsAnalysis && wsTab !== 'overview') wsTab = 'overview';
+  renderWorkspace();
+}
+
+function renderWorkspace() {
+  const body = document.getElementById('inspect-body');
+  const c = selectedCase;
+  if (!body || !c) return;
+  const a = wsAnalysis;
+  const uid = escapeHtml(c.case_uid);
+  const tabs = [['overview', 'Overview'], ['source', 'Source'], ['review', 'Review'], ['vessels', 'Vessels'],
+                ['verdicts', 'Verdicts'], ['history', 'History'], ['report', 'Report']];
+  body.innerHTML = `
+    <header class="ws-head">
       <div>
-        <h3 style="font-size:1.15rem; font-weight:700;">Patient ID: ${c.patient_id}</h3>
-        <div class="detail-pills">
-          <span class="detail-pill">${c.imaging_modality} Angiography</span>
-          <span class="detail-pill">${c.anatomical_region}</span>
-          <span class="detail-pill">Age: ${c.age || 'N/A'}</span>
-          <span class="detail-pill">Gender: ${c.gender || 'N/A'}</span>
+        <span class="ws-crumb"><a href="#dashboard" onclick="event.preventDefault(); showWorkspaceHome()">Workspace</a> / ${uid}</span>
+        <h2>${escapeHtml(c.patient_id)}</h2>
+        <div class="ws-meta">
+          <span>${escapeHtml(c.imaging_modality)}</span><span>${escapeHtml(c.anatomical_region)}</span>
+          <span>${escapeHtml(c.gender || 'N/A')}, ${escapeHtml(c.age ?? 'N/A')}y</span>
+          <span class="ws-st ws-st-${statusKey(c.analysis_status)}">${escapeHtml(statusLabel(c.analysis_status))}</span>
         </div>
       </div>
-      <span class="case-badge-status status-${c.analysis_status.toLowerCase()}">${c.analysis_status}</span>
-    </div>
-
-    <!-- Preprocessing Pipeline Stage Checklist -->
-    <div class="pipeline-stages">
-      <div class="stage-box">
-        <div class="stage-title">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-          Stage 1: Ingestion & Privacy
-        </div>
-        <ul class="stage-list">
-          <li>Rescale Slope / Intercept &rarr; Hounsfield Units (HU)</li>
-          <li>Cardiac Angio Windowing [Level 300 / Width 700 HU]</li>
-          <li>DICOM header identifier cleaning</li>
-        </ul>
+      <div class="ws-head-actions">
+        <button class="btn ${a ? 'btn-secondary' : 'btn-primary'}" id="btn-run-analysis" onclick="runAnalysis('${uid}')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l14 8-14 8z"/></svg>
+          <span>${a ? 'Re-run analysis' : 'Run analysis'}</span>
+        </button>
       </div>
+    </header>
+    <nav class="ws-tabs" role="tablist">
+      ${tabs.map(([k, label]) => `<button role="tab" class="ws-tab${wsTab === k ? ' active' : ''}" aria-selected="${wsTab === k}" ${!a && !['overview', 'history'].includes(k) ? 'disabled title="Run the analysis first"' : ''} onclick="switchWsTab('${k}')">${label}</button>`).join('')}
+    </nav>
+    <div id="analysis-results-slot" class="ws-panel">${renderWsTab(c, a)}</div>`;
+  if (a && wsTab === 'review') setTimeout(() => loadRealOverlays(c.case_uid), 30);
+  if (a && (wsTab === 'source' || wsTab === 'vessels')) setTimeout(() => loadOverlayInto(c.case_uid), 30);
+  if (a && wsTab === 'verdicts') { loadVerdicts(c.case_uid); setTimeout(() => loadLesionCrops(c.case_uid), 30); }
+  if (wsTab === 'history') loadHistory(c.case_uid);
+  const strip = body.querySelector('.ws-tabs');
+  const active = strip && strip.querySelector('.ws-tab.active');
+  if (active) moveTabInk(strip, active, false);
+}
 
-      <div class="stage-box">
-        <div class="stage-title">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-          Stage 2: Vessel Enhancement
-        </div>
-        <ul class="stage-list">
-          <li>Bilateral Edge-Preserving Denoising</li>
-          <li>Frangi Hessian Matrix Vesselness Filter</li>
-          <li>Spatial Attention Gate Feature Map Extraction</li>
-        </ul>
-      </div>
-    </div>
+// Sliding underline under the active tab.
+function moveTabInk(strip, tab, animate = true) {
+  let ink = strip.querySelector('.ws-ink');
+  if (!ink) { ink = document.createElement('span'); ink.className = 'ws-ink'; strip.appendChild(ink); }
+  if (!animate) ink.style.transition = 'none';
+  ink.style.width = `${tab.offsetWidth - 20}px`;
+  ink.style.transform = `translateX(${tab.offsetLeft + 10}px)`;
+  if (!animate) requestAnimationFrame(() => { ink.style.transition = ''; });
+}
 
-    <div id="analysis-results-slot">
-      ${analysisHtml || `
-        <div class="stage-box" style="text-align:center; padding:1.75rem; background:rgba(142,182,155,0.03); border:1px dashed rgba(142,182,155,0.2);">
-          <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:10px;">
-            Scan uploaded & stored at: <code style="color:var(--primary); font-size:0.75rem;">Stored securely for this case</code>
-          </p>
-          <button class="btn btn-primary" onclick="runAnalysis('${c.case_uid}')">
-            <span>Execute Attention U-Net & Stenosis Quantification</span>
-          </button>
-        </div>
-      `}
-    </div>
-  `;
+async function authedBlob(url) {
+  const res = await fetch(url, { headers: { 'Authorization': `Bearer ${authToken}` } });
+  if (!res.ok) throw new Error(String(res.status));
+  return URL.createObjectURL(await res.blob());
+}
 
-  if (activeAnalysisData) {
-    setTimeout(() => {
-      loadRealOverlays(selectedCase.case_uid);
-    }, 60);
+// Fill every <img data-overlay="kind"> in the panel.
+async function loadOverlayInto(caseUid) {
+  for (const img of document.querySelectorAll('#analysis-results-slot img[data-overlay]')) {
+    const kind = img.dataset.overlay;
+    if (!['segmentation', 'uncertainty', 'gradcam', 'input'].includes(kind)) continue;
+    try { img.src = await authedBlob(`${API_BASE}/analysis/overlay/${encodeURIComponent(caseUid)}/${kind}`); }
+    catch (e) { img.closest('.sv-frame')?.classList.add('sv-missing'); }
   }
 }
+
+// ---------- Source tab ----------
+function renderSourceTab(c, a) {
+  const steps = [
+    ['Read', c.imaging_modality === 'XA' || /png/i.test(c.file_path || '') ? 'Image decoded as grayscale.' : 'DICOM/NIfTI/NumPy decoded; DICOM uses the cardiac window and spacing if present.'],
+    ['Resize', 'Scaled to 256 × 256, the size the model was trained at.'],
+    ['Normalise', 'Pixel values scaled to 0–1, exactly as in training.'],
+    ['Denoise', 'Light bilateral filter that keeps vessel edges sharp.'],
+  ];
+  return `
+    <div class="sv-pair">
+      <figure class="sv-frame"><img data-overlay="input" alt="Model input"><figcaption><b>Model input</b><span>256 × 256 after preprocessing</span></figcaption></figure>
+      <figure class="sv-frame"><img data-overlay="segmentation" alt="Segmentation result"><figcaption><b>Model output</b><span>vessel mask, centerline and candidates</span></figcaption></figure>
+    </div>
+    <section class="ws-block">
+      <h4 class="ws-h">Preprocessing applied</h4>
+      <ol class="sv-steps">${steps.map(([t, d], i) => `<li style="--i:${i}"><span class="n">${i + 1}</span><div><b>${t}</b><p>${escapeHtml(d)}</p></div></li>`).join('')}</ol>
+    </section>
+    <dl class="ws-prov">
+      <div><dt>Modality</dt><dd>${escapeHtml(c.imaging_modality)}</dd></div>
+      <div><dt>Region</dt><dd>${escapeHtml(c.anatomical_region)}</dd></div>
+      <div><dt>Uploaded</dt><dd>${escapeHtml(new Date(c.created_at).toLocaleString())}</dd></div>
+      <div><dt>Pixel spacing</dt><dd>Not calibrated <span class="rv-muted">(widths are relative)</span></dd></div>
+    </dl>
+    <p class="ws-fine">Identifiers in DICOM headers are removed at upload. Text burned into the pixels is not removed, so only upload de-identified images.</p>`;
+}
+
+// ---------- Vessels tab ----------
+let vesselSort = 'length';
+
+function renderVesselsTab(a) {
+  const segs = [...(a.vessel_segments_json || [])];
+  if (!segs.length) return '<div class="ws-start"><div><h4>No vessel table for this run</h4><p>It was analysed before vessel tables existed. Re-run the analysis to compute it.</p></div></div>';
+  const key = { length: s => -s.length, width: s => -s.mean_diameter, narrow: s => s.min_diameter / (s.max_diameter || 1), lesions: s => -s.lesions }[vesselSort];
+  segs.sort((p, q) => key(p) - key(q));
+  const total = segs.reduce((n, s) => n + s.length, 0);
+  const withLesion = segs.filter(s => s.lesions).length;
+  const maxLen = Math.max(...segs.map(s => s.length), 1);
+  const sortBtn = (k, label) => `<button class="vs-sort${vesselSort === k ? ' active' : ''}" onclick="vesselSort='${k}'; renderWorkspace()">${label}</button>`;
+  return `
+    <div class="ws-summary">
+      <div class="ws-kpi"><span>Segments traced</span><b>${segs.length}</b><em>split at branch points</em></div>
+      <div class="ws-kpi"><span>Total length</span><b>${Math.round(total)}</b><em>pixels at 256 × 256</em></div>
+      <div class="ws-kpi"><span>Branch points</span><b>${escapeHtml(a.bifurcation_count)}</b><em>junctions found</em></div>
+      <div class="ws-kpi"><span>With candidates</span><b>${withLesion}</b><em>segments with a top-5 candidate</em></div>
+    </div>
+    <div class="vs-wrap">
+      <figure class="sv-frame vs-map">
+        <img data-overlay="segmentation" alt="Segmentation with centerline">
+        <svg class="vs-pin" viewBox="0 0 256 256" aria-hidden="true"><circle id="vs-pin" r="0" cx="0" cy="0"/></svg>
+        <figcaption><b>Hover a row</b><span>to find the segment on the image</span></figcaption>
+      </figure>
+      <div class="vs-table-card">
+        <div class="vs-tools"><span>Sort by</span>${sortBtn('length', 'Length')}${sortBtn('width', 'Width')}${sortBtn('narrow', 'Width change')}${sortBtn('lesions', 'Candidates')}</div>
+        <div class="vs-table" role="table">
+          <div class="vs-row vs-headrow" role="row"><span>Segment</span><span>Length</span><span>Width (min · mean · max)</span><span>Branch</span><span>Cand.</span></div>
+          ${segs.map(s => `
+            <div class="vs-row" role="row" tabindex="0" onmouseenter="pinSegment(${s.centre.x},${s.centre.y})" onfocus="pinSegment(${s.centre.x},${s.centre.y})" onmouseleave="pinSegment()">
+              <span class="vs-id">S${escapeHtml(s.segment_id)}</span>
+              <span><i class="vs-len"><i style="width:${(s.length / maxLen) * 100}%"></i></i>${s.length}</span>
+              <span class="vs-w"><b>${s.min_diameter}</b> · ${s.mean_diameter} · ${s.max_diameter}</span>
+              <span>${s.touches_branch ? '<i class="vs-dot" title="touches a branch point"></i>' : '–'}</span>
+              <span>${s.lesions ? `<em class="vs-cand">${s.lesions}</em>` : '–'}</span>
+            </div>`).join('')}
+        </div>
+        <p class="ws-fine">Widths come from the distance transform of the predicted mask, in uncalibrated units. Short segments near branch points are the least reliable.</p>
+      </div>
+    </div>`;
+}
+
+function pinSegment(x, y) {
+  const pin = document.getElementById('vs-pin');
+  if (!pin) return;
+  if (x == null) { pin.setAttribute('r', '0'); return; }
+  pin.setAttribute('cx', x); pin.setAttribute('cy', y); pin.setAttribute('r', '9');
+}
+
+// ---------- Verdicts tab ----------
+let verdictState = null;
+const VERDICT_LABEL = { confirmed: 'Confirmed', rejected: 'Not a lesion', unsure: 'Unsure' };
+
+function renderVerdictsTab(a) {
+  const ranked = [...(a.stenosis_findings_json || [])].sort((p, q) => (p.rank ?? 999) - (q.rank ?? 999));
+  const primary = ranked.filter((f, i) => (f.tier ? f.tier === 'primary' : i < 5));
+  if (!primary.length) return '<div class="ws-start"><div><h4>No candidates to review</h4><p>The detector found no narrowing of 25% or more on this image.</p></div></div>';
+  return `
+    <div class="vd-head">
+      <div><h4>Your verdict on each candidate</h4><p>Saved with your name and time. Earlier verdicts are kept. The model output and exports do not change.</p></div>
+      <div class="vd-progress" id="vd-progress"><span>Loading…</span></div>
+    </div>
+    <div class="vd-list">
+      ${primary.map((f, i) => {
+        const n = (a.stenosis_findings_json || []).indexOf(f) + 1;
+        const id = escapeHtml(f.lesion_id);
+        return `
+        <article class="vd-item" data-lesion-id="${id}" style="--i:${i}">
+          <div class="rv-crop"><img data-lesion="${n}" alt="Candidate ${i + 1}"><span class="rv-rank">#${i + 1}</span></div>
+          <div class="vd-body">
+            <div class="vd-top"><b>${escapeHtml(f.stenosis_percentage)}% narrowing</b><span class="vd-current" data-current="${id}"></span></div>
+            <p class="rv-muted">Width ${escapeHtml(f.d_stenosis_mm)} vs ${escapeHtml(f.d_reference_mm)} nearby · spread ${f.local_uncertainty != null ? f.local_uncertainty.toFixed(3) : 'n/a'}</p>
+            <div class="vd-actions" role="group" aria-label="Verdict for candidate ${i + 1}">
+              <button class="vd-btn ok" data-v="confirmed" onclick="saveVerdict('${id}','confirmed')">Confirm</button>
+              <button class="vd-btn no" data-v="rejected" onclick="saveVerdict('${id}','rejected')">Not a lesion</button>
+              <button class="vd-btn maybe" data-v="unsure" onclick="saveVerdict('${id}','unsure')">Unsure</button>
+            </div>
+            <input class="vd-note" maxlength="1000" placeholder="Optional note" data-note="${id}">
+          </div>
+        </article>`;
+      }).join('')}
+    </div>
+    <section class="ws-block"><h4 class="ws-h">Verdict log</h4><div id="vd-log" class="hx-list"><p class="rv-muted">Loading…</p></div></section>`;
+}
+
+async function loadVerdicts(caseUid) {
+  try {
+    const res = await fetch(`${API_BASE}/review/${encodeURIComponent(caseUid)}/verdicts`, { headers: { 'Authorization': `Bearer ${authToken}` } });
+    if (!res.ok) throw new Error(String(res.status));
+    verdictState = await res.json();
+  } catch (e) { verdictState = null; }
+  paintVerdicts();
+}
+
+function paintVerdicts() {
+  const s = verdictState;
+  const items = document.querySelectorAll('.vd-item');
+  const prog = document.getElementById('vd-progress');
+  const log = document.getElementById('vd-log');
+  if (!s) { if (prog) prog.innerHTML = '<span>Could not load verdicts</span>'; return; }
+  let reviewed = 0;
+  items.forEach(el => {
+    const id = el.dataset.lesionId;
+    const cur = s.current[id];
+    if (cur) reviewed++;
+    el.dataset.verdict = cur ? cur.verdict : '';
+    el.querySelectorAll('.vd-btn').forEach(b => {
+      b.classList.toggle('on', cur && b.dataset.v === cur.verdict);
+      b.disabled = !s.can_review;
+      if (!s.can_review) b.title = 'Only radiologists and administrators can record verdicts';
+    });
+    const tag = el.querySelector('.vd-current');
+    if (tag) tag.innerHTML = cur ? `<em class="vd-tag vd-${cur.verdict}">${VERDICT_LABEL[cur.verdict]}</em>` : '<em class="vd-tag">Not reviewed</em>';
+    const note = el.querySelector('.vd-note');
+    if (note) note.disabled = !s.can_review;
+  });
+  if (prog) {
+    const total = items.length;
+    prog.innerHTML = `<span><b>${reviewed}</b> of ${total} reviewed</span><i class="wh-meter"><i style="width:${total ? (reviewed / total) * 100 : 0}%"></i></i>`;
+  }
+  if (log) {
+    log.innerHTML = s.history.length ? s.history.map(h => `
+      <div class="hx-item"><i class="hx-dot vd-${escapeHtml(h.verdict)}"></i>
+        <div><b>${escapeHtml(h.lesion_id)} · ${escapeHtml(VERDICT_LABEL[h.verdict] || h.verdict)}</b>
+        <span>${escapeHtml(h.reviewer || 'unknown')} · ${escapeHtml(relTime(h.created_at))}</span>
+        ${h.note ? `<p>${escapeHtml(h.note)}</p>` : ''}</div></div>`).join('') : '<p class="rv-muted">No verdicts recorded yet.</p>';
+  }
+}
+
+async function saveVerdict(lesionId, verdict) {
+  if (!selectedCase) return;
+  const noteEl = document.querySelector(`.vd-note[data-note="${CSS.escape(lesionId)}"]`);
+  const btns = document.querySelectorAll(`.vd-item[data-lesion-id="${CSS.escape(lesionId)}"] .vd-btn`);
+  btns.forEach(b => { b.disabled = true; });
+  try {
+    const res = await fetch(`${API_BASE}/review/${encodeURIComponent(selectedCase.case_uid)}/verdicts`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${authToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lesion_id: lesionId, verdict, note: noteEl ? noteEl.value : null }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Could not save');
+    if (noteEl) noteEl.value = '';
+    await loadVerdicts(selectedCase.case_uid);
+    const item = document.querySelector(`.vd-item[data-lesion-id="${CSS.escape(lesionId)}"]`);
+    if (item) { item.classList.remove('vd-saved'); void item.offsetWidth; item.classList.add('vd-saved'); }
+  } catch (e) {
+    alert(`Verdict not saved: ${e.message}`);
+    paintVerdicts();
+  }
+}
+
+// ---------- History tab ----------
+const EVENT_LABEL = {
+  CASE_UPLOADED: 'Case uploaded', AI_ANALYSIS_EXECUTED: 'Analysis run', MODEL_COMPARISON_EXECUTED: 'Model comparison run',
+  REPORT_EXPORTED_PDF: 'PDF exported', REPORT_EXPORTED_CSV: 'CSV exported', REPORT_EXPORTED_JSON: 'JSON exported',
+  LESION_VERDICT_RECORDED: 'Verdict recorded',
+};
+
+function renderHistoryTab() {
+  return `
+    <div class="hx-grid">
+      <section class="wh-card"><div class="wh-card-head"><h4>Analysis runs</h4><span>newest first</span></div><div id="hx-runs"><p class="rv-muted">Loading…</p></div></section>
+      <section class="wh-card"><div class="wh-card-head"><h4>Activity</h4><span>audit trail</span></div><div id="hx-events" class="hx-list"><p class="rv-muted">Loading…</p></div></section>
+    </div>`;
+}
+
+async function loadHistory(caseUid) {
+  const runsEl = document.getElementById('hx-runs');
+  const evEl = document.getElementById('hx-events');
+  try {
+    const res = await fetch(`${API_BASE}/review/${encodeURIComponent(caseUid)}/history`, { headers: { 'Authorization': `Bearer ${authToken}` } });
+    if (!res.ok) throw new Error(String(res.status));
+    const h = await res.json();
+    if (runsEl) runsEl.innerHTML = h.runs.length ? `
+      <div class="hx-runs">
+        <div class="hx-run hx-runhead"><span>When</span><span>Candidates</span><span>Max narrowing</span><span>Uncertain</span><span>Time</span></div>
+        ${h.runs.map((r, i) => `
+          <div class="hx-run${i === 0 ? ' latest' : ''}">
+            <span>${escapeHtml(new Date(r.created_at).toLocaleString())}${i === 0 ? ' <em class="hx-latest">latest</em>' : ''}</span>
+            <span>${escapeHtml(r.candidates)}</span>
+            <span>${escapeHtml(r.max_stenosis_percentage)}%</span>
+            <span>${r.uncertain_vessel_fraction != null ? Math.round(r.uncertain_vessel_fraction * 100) + '%' : '–'}</span>
+            <span>${escapeHtml(r.execution_time_seconds)}s</span>
+          </div>`).join('')}
+      </div>
+      <p class="ws-fine">Runs on the same image with the same model should match. A difference means the model or settings changed.</p>` : '<p class="rv-muted">No runs yet.</p>';
+    if (evEl) evEl.innerHTML = h.events.length ? h.events.map(e => `
+      <div class="hx-item"><i class="hx-dot"></i><div><b>${escapeHtml(EVENT_LABEL[e.action] || e.action)}</b>
+        <span>${escapeHtml(e.role)} · ${escapeHtml(relTime(e.timestamp))}</span></div></div>`).join('') : '<p class="rv-muted">No recorded activity.</p>';
+  } catch (e) {
+    if (runsEl) runsEl.innerHTML = '<p class="rv-muted">Could not load history.</p>';
+    if (evEl) evEl.innerHTML = '';
+  }
+}
+
+function switchWsTab(tab) {
+  if (!wsAnalysis && !['overview', 'history'].includes(tab)) return;
+  wsTab = tab;
+  renderWorkspace();
+}
+
+function renderWsTab(c, a) {
+  if (wsTab === 'history') return renderHistoryTab();
+  if (!a) return renderOverviewTab(c, a);
+  switch (wsTab) {
+    case 'source': return renderSourceTab(c, a);
+    case 'review': return renderReviewTab(a);
+    case 'vessels': return renderVesselsTab(a);
+    case 'verdicts': return renderVerdictsTab(a);
+    case 'report': return renderReportTab(c, a);
+    default: return renderOverviewTab(c, a);
+  }
+}
+
+function renderOverviewTab(c, a) {
+  const uid = escapeHtml(c.case_uid);
+  const steps = [
+    ['Prepare', 'Grayscale, resize to 256×256, light denoising. Same steps as training.'],
+    ['Segment', 'Attention U-Net marks every vessel pixel. Flipped copies measure uncertainty.'],
+    ['Trace', 'Mask thinned to a centerline and split into segments at branch points.'],
+    ['Measure', 'Width compared with nearby vessel; drops of 25% or more become candidates.'],
+    ['Report', 'Overlays, lesion evidence and PDF / CSV / JSON export.'],
+  ];
+  const done = !!a;
+  const top = a ? (a.stenosis_findings_json || []).filter((f, i) => (f.tier ? f.tier === 'primary' : i < 5)) : [];
+  const rel = a && a.reliability_json;
+  const summary = a ? `
+    <div class="ws-summary">
+      <div class="ws-kpi"><span>Candidates to check</span><b>${top.length}</b><em>strongest first, top 5</em></div>
+      <div class="ws-kpi"><span>Largest narrowing</span><b>${escapeHtml(a.max_stenosis_percentage)}%</b><em>estimate, not validated</em></div>
+      <div class="ws-kpi"><span>Uncertain vessel</span><b>${rel ? Math.round(rel.uncertain_vessel_fraction * 100) + '%' : '–'}</b><em>${rel ? 'pixels that change when flipped' : 're-run to compute'}</em></div>
+      <div class="ws-kpi"><span>Run time</span><b>${escapeHtml(a.execution_time_seconds)}s</b><em>CPU, full pipeline</em></div>
+    </div>
+    <button class="ws-cta" onclick="switchWsTab('review')">Open the review
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>` : `
+    <div class="ws-start">
+      <div><h4>This case has not been analysed yet</h4>
+      <p>Analysis takes about 1 to 3 seconds on CPU. Nothing is sent outside this server.</p></div>
+      <button class="btn btn-primary" onclick="runAnalysis('${uid}')">Run analysis</button>
+    </div>`;
+  return `
+    ${summary}
+    <section class="ws-block">
+      <h4 class="ws-h">What the pipeline does</h4>
+      <ol class="ws-steps">${steps.map(([t, d], i) => `<li class="${done ? 'done' : ''}"><span class="n">${done ? '✓' : i + 1}</span><div><b>${t}</b><p>${d}</p></div></li>`).join('')}</ol>
+    </section>
+    <p class="ws-fine">Research prototype. Results are not clinically validated and must not be used for patient care.</p>`;
+}
+
+function renderReviewTab(a) {
+  return `
+    <div class="rv-card rv-first">
+      <div class="rv-head">
+        <div><span class="rv-eyebrow">Model output</span><h5>Real inference on this image</h5></div>
+        <div class="rv-tabs" role="tablist" aria-label="Overlay">
+          <button role="tab" class="rv-tab active" data-kind="segmentation" onclick="switchOverlay('segmentation')">Segmentation</button>
+          <button role="tab" class="rv-tab" data-kind="uncertainty" onclick="switchOverlay('uncertainty')">Uncertainty</button>
+          <button role="tab" class="rv-tab" data-kind="gradcam" onclick="switchOverlay('gradcam')">Grad-CAM++</button>
+        </div>
+      </div>
+      <div class="rv-stage">
+        <img id="real-overlay-segmentation" class="rv-img" alt="Segmentation overlay">
+        <img id="real-overlay-uncertainty" class="rv-img hidden" alt="Uncertainty overlay">
+        <img id="real-overlay-gradcam" class="rv-img hidden" alt="Grad-CAM++ overlay">
+      </div>
+      <p class="rv-legend" id="rv-legend">${OVERLAY_LEGENDS.segmentation}</p>
+      ${renderReliability(a.reliability_json)}
+    </div>
+    ${renderLesionReview(a)}`;
+}
+
+function renderReportTab(c, a) {
+  const uid = escapeHtml(c.case_uid);
+  const formats = [
+    ['pdf', 'PDF report', 'Summary, lesion table, overlays and the research-use notice.'],
+    ['csv', 'CSV table', 'One row per lesion candidate, for spreadsheets.'],
+    ['json', 'JSON data', 'Full structured result, for other tools.'],
+  ];
+  return `
+    <div class="ws-report">
+      ${formats.map(([f, t, d]) => `
+        <button class="ws-export" onclick="downloadReport('${uid}', '${f}')">
+          <span class="ws-export-ext">.${f}</span><b>${t}</b><p>${d}</p>
+          <span class="ws-export-go">Download <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12M6 12l6 6 6-6M5 20h14"/></svg></span>
+        </button>`).join('')}
+    </div>
+    <dl class="ws-prov">
+      <div><dt>Model</dt><dd><code>${escapeHtml(a.model_version)}</code></dd></div>
+      <div><dt>Analysed</dt><dd>${escapeHtml(new Date(a.created_at).toLocaleString())}</dd></div>
+      <div><dt>Centerline points</dt><dd>${escapeHtml(a.vessel_points_count)}</dd></div>
+      <div><dt>Branch points</dt><dd>${escapeHtml(a.bifurcation_count)}</dd></div>
+      <div><dt>CAD-RADS-style label</dt><dd>${escapeHtml(a.cad_rads_grade)} <span class="rv-muted">(heuristic, not validated)</span></dd></div>
+    </dl>
+    <p class="ws-fine">Every export carries the research-use notice. Evaluation details: <code>MODEL_CARD.md</code>.</p>`;
+}
+
+// Kept for compatibility with older callers.
+function renderAnalysisFindings(a) { return renderReviewTab(a); }
 
 // Global viewer state
 let viewerLayers = {
@@ -1223,80 +1654,131 @@ let viewerLayers = {
 };
 let currentViewerData = null;
 
-function renderAnalysisFindings(a) {
-  const gradeColor = a.cad_rads_grade === 'CAD-RADS 0' ? '#8EB69B' : 
-                     a.cad_rads_grade.includes('CAD-RADS 1') || a.cad_rads_grade.includes('CAD-RADS 2') ? '#8EB69B' : '#f43f5e';
+// ================= LESION REVIEW (measured evidence per candidate) =================
+const OVERLAY_LEGENDS = {
+  segmentation: 'Green: predicted vessel. Red: centerline. Circles: lesion candidates.',
+  uncertainty: 'Amber: pixels where the predictions on the original and flipped image disagree. Brighter means less certain. Outline: predicted vessel.',
+  gradcam: 'Grad-CAM++: image regions that most influenced the segmentation. Red is strongest.',
+};
 
-  return `
-    <div class="findings-banner">
-      <div class="findings-header">
-        <div>
-          <span style="font-size:0.75rem; text-transform:uppercase; color:var(--text-dim); letter-spacing:0.04em;">Quantitative Stenosis Assessment</span>
-          <h4 style="font-size:1.1rem; font-weight:700; margin-top:2px;">Automated CAD-RADS™ Consensus Score</h4>
-        </div>
-        <span class="cad-rads-pill" style="background:${gradeColor};">${a.cad_rads_grade}</span>
-      </div>
 
-      <div class="findings-grid">
-        <div class="finding-metric">
-          <div class="finding-metric-label">Max Diameter Narrowing</div>
-          <div class="finding-metric-val" style="color:${gradeColor};">${a.max_stenosis_percentage}%</div>
-        </div>
-        <div class="finding-metric">
-          <div class="finding-metric-label">Clinical Severity</div>
-          <div class="finding-metric-val">${a.clinical_severity}</div>
-        </div>
-        <div class="finding-metric">
-          <div class="finding-metric-label">Inference Latency</div>
-          <div class="finding-metric-val">${a.execution_time_seconds}s</div>
-        </div>
-      </div>
-
-      <div style="background:rgba(0,0,0,0.25); padding:10px 14px; border-radius:var(--radius-sm); font-size:0.8rem; margin-top:8px;">
-        <strong style="color:var(--primary);">Recommended Action:</strong> ${a.recommended_action}
-      </div>
-
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:12px; font-size:0.75rem; color:var(--text-dim);">
-        <span>Centerline Points: <strong>${a.vessel_points_count}</strong> | Bifurcations: <strong>${a.bifurcation_count}</strong></span>
-        <span>Model: <code>${a.model_version}</code></span>
-      </div>
-
-      <!-- Real model output (served by /analysis/overlay) -->
-      <div class="viewport-card" style="margin-top:16px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:14px;">
-        <div style="font-size:0.85rem; font-weight:700; color:var(--text-bright);">Model Output (real inference on the uploaded image)</div>
-        <div style="font-size:0.72rem; color:var(--text-muted); margin-bottom:10px;">Left: segmentation (green), centerline (red), detected lesions (circled). Right: Grad-CAM++ attention.</div>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-          <img id="real-overlay-segmentation" alt="Segmentation overlay" style="width:100%; border-radius:6px; background:#051F20; min-height:120px;">
-          <img id="real-overlay-gradcam" alt="Grad-CAM++ overlay" style="width:100%; border-radius:6px; background:#051F20; min-height:120px;">
-        </div>
-      </div>
-      <!-- Automated Clinical Reports & Export Suite (Mentor Task 2 & 3) -->
-      <div style="margin-top:16px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.08); display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-        <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600; margin-right:4px;">Export Report:</span>
-        <button class="btn btn-secondary" onclick="downloadReport('${selectedCase.case_uid}', 'pdf')" style="font-size:0.75rem; padding:6px 12px;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-          <span>PDF Dossier</span>
-        </button>
-        <button class="btn btn-secondary" onclick="downloadReport('${selectedCase.case_uid}', 'csv')" style="font-size:0.75rem; padding:6px 12px;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-          <span>CSV Data</span>
-        </button>
-        <button class="btn btn-secondary" onclick="downloadReport('${selectedCase.case_uid}', 'json')" style="font-size:0.75rem; padding:6px 12px;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-          <span>JSON Graph</span>
-        </button>
-        <button class="btn btn-secondary" onclick="openModelComparisonModal()" style="font-size:0.75rem; padding:6px 12px; margin-left:auto;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
-          <span>Model Comparison</span>
-        </button>
-      </div>
-    </div>
-  `;
+function switchOverlay(kind) {
+  document.querySelectorAll('.rv-tab').forEach(b => {
+    const on = b.dataset.kind === kind;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  ['segmentation', 'uncertainty', 'gradcam'].forEach(k => {
+    const img = document.getElementById(`real-overlay-${k}`);
+    if (img) img.classList.toggle('hidden', k !== kind);
+  });
+  const legend = document.getElementById('rv-legend');
+  if (legend) legend.textContent = OVERLAY_LEGENDS[kind];
 }
 
+function renderReliability(r) {
+  if (!r || r.mean_vessel_confidence == null) {
+    return '<p class="rv-muted">Reliability measures are not stored for this analysis. Re-run it to compute them.</p>';
+  }
+  const unsure = Math.round(r.uncertain_vessel_fraction * 100);
+  const level = unsure <= 15 ? 'steady' : unsure <= 30 ? 'mixed' : 'shaky';
+  const label = { steady: 'Stable prediction', mixed: 'Partly uncertain', shaky: 'Review carefully' }[level];
+  return `
+    <div class="rv-rel rv-rel-${level}">
+      <div class="rv-rel-main"><span class="rv-dot"></span><b>${label}</b>
+        <span class="rv-muted">${unsure}% of vessel pixels change between the original and flipped image (spread &gt; ${r.uncertain_threshold_std}).</span></div>
+      <div class="rv-rel-stats">
+        <span>Mean vessel confidence <b>${(r.mean_vessel_confidence * 100).toFixed(1)}%</b></span>
+        <span>Mean spread <b>${r.mean_vessel_uncertainty.toFixed(3)}</b></span>
+      </div>
+    </div>`;
+}
+
+function diameterProfileSvg(profile, unit) {
+  if (!profile || !profile.diameter || profile.diameter.length < 3) return '<div class="rv-muted">Profile unavailable</div>';
+  const W = 260, H = 92, P = 8;
+  const d = profile.diameter, ref = profile.reference, n = d.length;
+  const max = Math.max(...d, ...ref) * 1.08, min = 0;
+  const x = i => P + (i / (n - 1)) * (W - 2 * P);
+  const y = v => H - P - ((v - min) / (max - min || 1)) * (H - 2 * P);
+  const line = arr => arr.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  const area = `${line(d)}L${x(n - 1).toFixed(1)},${H - P}L${x(0).toFixed(1)},${H - P}Z`;
+  const lx = x(profile.lesion_offset), ly = y(d[profile.lesion_offset]);
+  return `
+    <svg class="rv-prof" viewBox="0 0 ${W} ${H}" role="img" aria-label="Measured diameter along the vessel around this candidate">
+      <path d="${area}" class="rv-prof-area"/>
+      <path d="${line(ref)}" class="rv-prof-ref"/>
+      <path d="${line(d)}" class="rv-prof-d"/>
+      <line x1="${lx}" x2="${lx}" y1="${P}" y2="${H - P}" class="rv-prof-mark"/>
+      <circle cx="${lx}" cy="${ly}" r="3.5" class="rv-prof-dot"/>
+    </svg>
+    <div class="rv-prof-key"><span><i class="k-d"></i>Measured diameter</span><span><i class="k-r"></i>Local reference</span><span>${unit}</span></div>`;
+}
+
+function renderLesionReview(a) {
+  const findings = a.stenosis_findings_json || [];
+  if (!findings.length) {
+    return `<div class="rv-card"><span class="rv-eyebrow">Lesion candidates</span>
+      <p class="rv-muted" style="margin-top:6px">No narrowing of 25% or more was found. That is not evidence of a normal artery: the detector finds about 78% of labelled lesions on the ARCADE test split.</p></div>`;
+  }
+  const ranked = [...findings].sort((p, q) => (p.rank ?? 999) - (q.rank ?? 999) || q.stenosis_percentage - p.stenosis_percentage);
+  const primary = ranked.filter((f, i) => (f.tier ? f.tier === 'primary' : i < 5));
+  const extra = ranked.filter(f => !primary.includes(f));
+  const unit = 'relative units, not calibrated';
+  const card = (f, i) => {
+    const n = findings.indexOf(f) + 1;
+    const conf = f.local_confidence != null ? `${(f.local_confidence * 100).toFixed(0)}%` : 'n/a';
+    const unc = f.local_uncertainty != null ? f.local_uncertainty.toFixed(3) : 'n/a';
+    const unsure = f.local_uncertainty != null && f.local_uncertainty > 0.1;
+    return `
+      <article class="rv-lesion">
+        <div class="rv-crop"><img data-lesion="${n}" alt="Zoomed view of candidate ${i + 1}"><span class="rv-rank">#${i + 1}</span></div>
+        <div class="rv-lesion-body">
+          <div class="rv-lesion-top">
+            <div><b class="rv-pct">${escapeHtml(f.stenosis_percentage)}%</b><span class="rv-muted"> estimated narrowing</span></div>
+            ${unsure ? '<span class="rv-flag">Uncertain edge</span>' : ''}
+          </div>
+          ${diameterProfileSvg(f.profile, unit)}
+          <dl class="rv-facts">
+            <div><dt>Diameter</dt><dd>${escapeHtml(f.d_stenosis_mm)} vs ${escapeHtml(f.d_reference_mm)}</dd></div>
+            <div><dt>Length</dt><dd>${escapeHtml(f.lesion_length_points ?? 1)} pts</dd></div>
+            <div><dt>Vessel conf.</dt><dd>${conf}</dd></div>
+            <div><dt>Spread</dt><dd>${unc}</dd></div>
+          </dl>
+        </div>
+      </article>`;
+  };
+  return `
+    <div class="rv-card">
+      <div class="rv-head">
+        <div><span class="rv-eyebrow">Lesion review</span><h5>${primary.length} candidate${primary.length === 1 ? '' : 's'} to check, strongest first</h5></div>
+      </div>
+      <p class="rv-muted rv-calib">On 300 ARCADE test images this setting (top 5, &ge;25% narrowing) found <b>78%</b> of labelled lesions, but only <b>about 1 in 5</b> candidates was a real lesion. Treat each one as a place to look, not a finding.</p>
+      <div class="rv-lesions">${primary.map(card).join('')}</div>
+      ${extra.length ? `<details class="rv-more"><summary>${extra.length} weaker candidate${extra.length === 1 ? '' : 's'} (outside the evaluated top 5)</summary>
+        <div class="rv-lesions">${extra.map((f, i) => card(f, primary.length + i)).join('')}</div></details>` : ''}
+    </div>`;
+}
+
+async function loadLesionCrops(caseUid) {
+  for (const img of document.querySelectorAll('img[data-lesion]')) {
+    const n = Number(img.dataset.lesion);
+    if (!Number.isInteger(n) || n < 1 || n > 20) { img.closest('.rv-crop')?.classList.add('rv-crop-empty'); continue; }
+    try {
+      const res = await fetch(`${API_BASE}/analysis/overlay/${encodeURIComponent(caseUid)}/lesion-${n}`, {
+        headers: { 'Authorization': `Bearer ${authToken}` }
+      });
+      if (!res.ok) { img.closest('.rv-crop')?.classList.add('rv-crop-empty'); continue; }
+      img.src = URL.createObjectURL(await res.blob());
+    } catch (e) {
+      img.closest('.rv-crop')?.classList.add('rv-crop-empty');
+    }
+  }
+}
 
 async function loadRealOverlays(caseUid) {
-  for (const kind of ['segmentation', 'gradcam']) {
+  loadLesionCrops(caseUid);
+  for (const kind of ['segmentation', 'uncertainty', 'gradcam']) {
     const img = document.getElementById(`real-overlay-${kind}`);
     if (!img) continue;
     try {
@@ -1538,118 +2020,41 @@ function renderDiameterProfile(analysis) {
 
 async function runAnalysis(caseUid) {
   const btn = document.getElementById('btn-run-analysis');
-  if (btn) {
-    btn.disabled = true;
-    btn.innerHTML = `<span class="dot-pulse"></span> Analyzing...`;
-  }
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="dot-pulse"></span> Analysing…'; }
+  const tabs = document.querySelectorAll('.ws-tab');
+  tabs.forEach(t => { t.disabled = true; });
 
+  const steps = ['Prepare image', 'Segment vessels', 'Measure uncertainty', 'Trace centerline', 'Measure narrowing'];
   const slot = document.getElementById('analysis-results-slot');
   if (slot) {
     slot.innerHTML = `
-      <div style="background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:1.75rem;">
-        <div style="display:flex; align-items:center; gap:12px; margin-bottom:14px;">
-          <div class="dot-pulse" style="width:10px; height:10px;"></div>
-          <h4 style="font-size:0.95rem; font-weight:700; color:var(--text-bright);">Autonomous Multi-Stage Clinical AI Pipeline In Progress</h4>
-        </div>
-        
-        <div class="pipeline-stepper" id="stepper-list">
-          <div class="stepper-row active" id="step-1">
-            <span class="step-num">1</span>
-            <div class="step-meta">
-              <div class="step-name">DICOM HU Normalization & Rescale Calibration</div>
-              <div class="step-desc">Slope/Intercept translation &rarr; Windowing [300 HU level, 700 HU width]</div>
-            </div>
-            <span class="step-badge">Processing</span>
-          </div>
-
-          <div class="stepper-row" id="step-2">
-            <span class="step-num">2</span>
-            <div class="step-meta">
-              <div class="step-name">Multi-Scale Frangi Hessian Vesselness Filter</div>
-              <div class="step-desc">Tubular eigen-structure enhancement & noise suppression (&sigma;=1..4)</div>
-            </div>
-            <span class="step-badge">Queued</span>
-          </div>
-
-          <div class="stepper-row" id="step-3">
-            <span class="step-num">3</span>
-            <div class="step-meta">
-              <div class="step-name">Deep Attention U-Net Segmentation</div>
-              <div class="step-desc">PyTorch neural forward pass with spatial attention gating; model checkpoint status shown in the report</div>
-            </div>
-            <span class="step-badge">Queued</span>
-          </div>
-
-          <div class="stepper-row" id="step-4">
-            <span class="step-num">4</span>
-            <div class="step-meta">
-              <div class="step-name">Centerline Extraction & Medial Axis Topology</div>
-              <div class="step-desc">3D Euclidean Distance Transform & sub-voxel skeletonization</div>
-            </div>
-            <span class="step-badge">Queued</span>
-          </div>
-
-          <div class="stepper-row" id="step-5">
-            <span class="step-num">5</span>
-            <div class="step-meta">
-              <div class="step-name">CAD-RADS™ 2.0 Deterministic Stenosis Scoring</div>
-              <div class="step-desc">Nadir radius detection & percentage luminal reduction classification</div>
-            </div>
-            <span class="step-badge">Queued</span>
-          </div>
-
-          <div class="stepper-row" id="step-6">
-            <span class="step-num">6</span>
-            <div class="step-meta">
-              <div class="step-name">Report Compilation & XAI Saliency Generation</div>
-              <div class="step-desc">Grad-CAM++ heatmaps, multi-layer canvas rasterization, PDF/CSV caching</div>
-            </div>
-            <span class="step-badge">Queued</span>
-          </div>
-        </div>
-      </div>
-    `;
+      <div class="ws-running">
+        <div class="ws-running-bar"><i></i></div>
+        <h4>Running the pipeline</h4>
+        <ol class="ws-steps compact">${steps.map((s, i) => `<li id="run-step-${i}"><span class="n">${i + 1}</span><div><b>${s}</b></div></li>`).join('')}</ol>
+        <p class="ws-fine">The steps update on a timer for feedback; the analysis itself runs as one request.</p>
+      </div>`;
   }
-
-  // Animate stepper progression
-  const advanceStep = (stepIdx) => {
-    for (let i = 1; i <= 6; i++) {
-      const row = document.getElementById(`step-${i}`);
-      if (!row) continue;
-      const badge = row.querySelector('.step-badge');
-      if (i < stepIdx) {
-        row.className = 'stepper-row done';
-        if (badge) badge.textContent = 'Completed';
-      } else if (i === stepIdx) {
-        row.className = 'stepper-row active';
-        if (badge) badge.textContent = 'Processing...';
-      } else {
-        row.className = 'stepper-row';
-        if (badge) badge.textContent = 'Queued';
-      }
+  const timers = steps.map((_, i) => setTimeout(() => {
+    for (let k = 0; k < steps.length; k++) {
+      const el = document.getElementById(`run-step-${k}`);
+      if (el) { el.classList.toggle('done', k < i); el.classList.toggle('now', k === i); }
     }
-  };
-
-  setTimeout(() => advanceStep(2), 250);
-  setTimeout(() => advanceStep(3), 550);
-  setTimeout(() => advanceStep(4), 950);
-  setTimeout(() => advanceStep(5), 1350);
-  setTimeout(() => advanceStep(6), 1750);
+  }, i * 260));
 
   try {
-    const res = await fetch(`${API_BASE}/analysis/run/${caseUid}`, {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${authToken}` }
+    const res = await fetch(`${API_BASE}/analysis/run/${encodeURIComponent(caseUid)}`, {
+      method: 'POST', headers: { 'Authorization': `Bearer ${authToken}` }
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || 'Analysis execution failed');
-
-    // Refresh UI
+    if (!res.ok) throw new Error(data.detail || 'Analysis failed');
+    timers.forEach(clearTimeout);
     await refreshCasesList();
-    selectCase(caseUid);
+    await selectCase(caseUid, 'review');
   } catch (err) {
-    alert(`Pipeline failed: ${err.message}`);
-    selectCase(caseUid);
+    timers.forEach(clearTimeout);
+    alert(`Analysis failed: ${err.message}`);
+    selectCase(caseUid, 'overview');
   }
 }
 

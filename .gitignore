@@ -57,3 +57,6 @@ ai_engine/weights/attention_unet_baseline.pth
 
 # Static site build output (scripts/build_static_site.py)
 site/
+
+# Report-agent scratch files
+tmp/

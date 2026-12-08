@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     ALLOW_PUBLIC_REGISTRATION: Optional[bool] = None
     ENABLE_API_DOCS: Optional[bool] = None
 
+    # Observability. /metrics is open in development; elsewhere it needs this bearer token (404 if unset).
+    METRICS_TOKEN: Optional[str] = None
+    LOG_FORMAT: str = "text"  # "text" or "json"
+
     # Databases: separate stores for credentials and clinical data.
     DATABASE_URL: str = f"sqlite:///{BASE_DIR / 'artery_platform.db'}"
     AUTH_DATABASE_URL: str = f"sqlite:///{BASE_DIR / 'auth_users.db'}"

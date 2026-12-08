@@ -20,10 +20,21 @@ from ai_engine.pipeline import ArteryAnalysisPipeline
 
 router = APIRouter(prefix="/analysis", tags=["AI Analysis & Stenosis Detection"])
 
-OVERLAY_KINDS = {"segmentation": "segmentation_png_b64", "gradcam": "gradcam_png_b64"}
+OVERLAY_KINDS = {"segmentation": "segmentation_png_b64", "gradcam": "gradcam_png_b64",
+                 "uncertainty": "uncertainty_png_b64", "input": "input_png_b64"}
+LESION_CROP_LIMIT = 20  # crops are served as lesion-1 ... lesion-20
 
 
-def _save_overlays(case_uid: str, overlays: dict) -> None:
+def _save_overlays(case_uid: str, overlays: dict, findings: list) -> None:
+    settings.OVERLAY_DIR.mkdir(parents=True, exist_ok=True)
+    for stale in settings.OVERLAY_DIR.glob(f"{case_uid}_lesion-*.png"):  # a re-run may find fewer lesions
+        stale.unlink(missing_ok=True)
+    for n, finding in enumerate(findings[:LESION_CROP_LIMIT], start=1):
+        encoded = finding.pop("crop_png_b64", None)  # stored as a file, never in the database
+        if encoded:
+            (settings.OVERLAY_DIR / f"{case_uid}_lesion-{n}.png").write_bytes(base64.b64decode(encoded))
+    for finding in findings[LESION_CROP_LIMIT:]:
+        finding.pop("crop_png_b64", None)
     for kind, key in OVERLAY_KINDS.items():
         encoded = overlays.get(key)
         if encoded:
@@ -77,7 +88,7 @@ async def run_case_analysis(
 
         execution_duration = round(time.time() - start_time, 2)
         summary = pipeline_results["summary"]
-        _save_overlays(case_uid, pipeline_results.get("overlays", {}))
+        _save_overlays(case_uid, pipeline_results.get("overlays", {}), pipeline_results["stenosis_findings"])
 
         analysis_record = Analysis(
             case_id=case.id,
@@ -90,6 +101,8 @@ async def run_case_analysis(
             vessel_points_count=summary["total_vessel_length_points"],
             bifurcation_count=summary["total_bifurcations"],
             stenosis_findings_json=pipeline_results["stenosis_findings"],
+            reliability_json=pipeline_results.get("reliability"),
+            vessel_segments_json=pipeline_results.get("vessel_segments"),
             execution_time_seconds=execution_duration
         )
 
@@ -137,7 +150,8 @@ def get_model_benchmarks(
     from ai_engine.evaluation.model_comparison import ModelComparisonEngine
     return {
         "dataset_summary": ModelComparisonEngine.dataset_summary(),
-        "models": ModelComparisonEngine.get_empirical_benchmark_matrix()
+        "models": ModelComparisonEngine.get_empirical_benchmark_matrix(),
+        "lesion_localisation": ModelComparisonEngine.lesion_summary(),
     }
 
 @router.post("/compare-live/{case_uid}")
@@ -196,7 +210,8 @@ def get_analysis_overlay(
     current_user: User = Depends(get_current_user)
 ):
     """Returns the real model output image (segmentation overlay or Grad-CAM++) for a case."""
-    if kind not in OVERLAY_KINDS:
+    lesion_kinds = {f"lesion-{n}" for n in range(1, LESION_CROP_LIMIT + 1)}
+    if kind not in OVERLAY_KINDS and kind not in lesion_kinds:  # allow-list: kind is used in a file path
         raise HTTPException(status_code=404, detail="Unknown overlay type.")
     get_accessible_case(case_uid, db, current_user)
     path = settings.OVERLAY_DIR / f"{case_uid}_{kind}.png"

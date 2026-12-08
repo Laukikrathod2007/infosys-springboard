@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -7,9 +7,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css">
-  <link rel="stylesheet" href="/static/theme.css">
-  <link rel="stylesheet" href="/static/tint.css">
+  <link rel="stylesheet" href="/static/style.css?v=20261203f">
+  <link rel="stylesheet" href="/static/theme.css?v=20261203f">
+  <link rel="stylesheet" href="/static/tint.css?v=20261203f">
+  <link rel="stylesheet" href="/static/mascot.css?v=20261203f">
   <meta name="description" content="Coronary artery segmentation and CAD-RADS 2.0 stenosis decision support. Research prototype.">
 </head>
 <body>
@@ -36,19 +37,9 @@
         <a href="#faq" class="nav-link">FAQ</a>
       </nav>
 
-      <!-- Dashboard Context Badges -->
+      <!-- Dashboard: one status pill only -->
       <div class="header-badges hidden" id="dashboard-header-badges">
-        <button class="btn btn-sm" onclick="showLandingView()" style="padding:4px 10px;font-size:0.74rem;background:rgba(142,182,155,0.08);border:1px solid rgba(142,182,155,0.2);color:var(--primary);border-radius:6px;cursor:pointer;display:flex;align-items:center;gap:5px;">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-          Overview
-        </button>
-        <span class="badge badge-clinical">CAD-RADS&trade; 2.0</span>
-        <span class="badge badge-clinical">Investigational only</span>
-        <span class="badge badge-status" id="system-status"><span class="dot-pulse"></span> Checking serviceâ€¦</span>
-      </div>
-      <div class="header-facility hidden" id="dashboard-facility-badge">
-        <span style="font-size:0.78rem;color:var(--text-muted);">Research demonstration workspace</span>
-        <span class="badge badge-status" style="margin-left:6px;">Investigational</span>
+        <span class="ws-status" id="system-status"><i></i>Checking service&hellip;</span>
       </div>
 
       <div class="header-user" id="user-nav-container"></div>
@@ -62,13 +53,99 @@
 
         <!-- HERO -->
         <header class="cc-hero cc-wrap" id="hero">
-          <span class="cc-eyebrow">Coronary decision support</span>
+          <!-- Animated background: vessel tree drawing itself, flowing contrast, soft aurora -->
+          <div class="hx-bg" aria-hidden="true">
+            <div class="hx-aurora a1"></div><div class="hx-aurora a2"></div><div class="hx-aurora a3"></div>
+            <svg class="hx-tree" viewBox="0 0 1200 640" preserveAspectRatio="xMidYMid slice">
+              <defs>
+                <linearGradient id="hxg" x1="0" x2="1"><stop offset="0" stop-color="#235347" stop-opacity="0"/><stop offset=".25" stop-color="#3E7A63" stop-opacity=".55"/><stop offset="1" stop-color="#8EB69B" stop-opacity=".15"/></linearGradient>
+              </defs>
+              <g fill="none" stroke="url(#hxg)" stroke-linecap="round">
+                <path class="hx-v w4" d="M-20 120 C 140 140, 220 230, 330 250 S 520 300, 610 380 S 760 520, 900 560 S 1100 600, 1240 640"/>
+                <path class="hx-v w3 d1" d="M330 250 C 380 180, 470 140, 560 120 S 720 90, 820 60"/>
+                <path class="hx-v w3 d2" d="M610 380 C 680 330, 770 320, 860 300 S 1040 250, 1220 230"/>
+                <path class="hx-v w2 d3" d="M560 120 C 600 70, 660 40, 720 10"/>
+                <path class="hx-v w2 d4" d="M860 300 C 900 360, 960 400, 1040 420 S 1160 440, 1230 470"/>
+                <path class="hx-v w2 d5" d="M150 140 C 120 230, 90 320, 40 420"/>
+                <path class="hx-v w1 d6" d="M900 560 C 920 500, 960 470, 1010 460"/>
+                <path class="hx-v w1 d7" d="M440 285 C 430 360, 400 430, 360 520"/>
+              </g>
+              <g class="hx-flow" fill="none" stroke-linecap="round">
+                <path d="M-20 120 C 140 140, 220 230, 330 250 S 520 300, 610 380 S 760 520, 900 560 S 1100 600, 1240 640"/>
+                <path class="f2" d="M330 250 C 380 180, 470 140, 560 120 S 720 90, 820 60"/>
+                <path class="f3" d="M610 380 C 680 330, 770 320, 860 300 S 1040 250, 1220 230"/>
+              </g>
+              <g class="hx-mark"><circle cx="610" cy="380" r="5"/><circle cx="610" cy="380" r="5" class="ring"/></g>
+            </svg>
+            <div class="hx-fade"></div>
+          </div>
+
+          <a class="hx-pill" href="#results">
+            <span class="hx-pill-tag">New</span>
+            <span>Per-case uncertainty map and reviewer verdicts</span>
+            <span class="hx-pill-arrow">&rarr;</span>
+          </a>
           <h1 class="cc-display">See every narrowing.<br><em>Explain</em> every grade.</h1>
           <p class="cc-lead">Upload an angiogram. CoronaryCare segments the arteries, traces each vessel, measures the narrowing and maps it to a CAD-RADS&trade; 2.0 grade, with the model's attention map beside it.</p>
           <div class="cc-cta-row">
-            <button class="cc-btn cc-btn-dark" onclick="launchClinicianConsole()">Open workstation <span class="cc-chev">&rsaquo;</span></button>
-            <a class="cc-btn cc-btn-light" href="#how">See how it works</a>
+            <button class="cc-btn cc-btn-dark hx-cta" onclick="launchClinicianConsole()"><span>Open workstation</span> <span class="cc-chev">&rsaquo;</span></button>
+            <a class="cc-btn cc-btn-light" href="#showcase">Watch the model read an angiogram</a>
           </div>
+          <ul class="hx-proof" aria-label="Measured results">
+            <li><b>0.734</b> Dice on 300 unseen images</li>
+            <li><b>77.7%</b> of labelled lesions found</li>
+            <li><b>0.8 s</b> median per case on CPU</li>
+          </ul>
+
+          <!-- Live product preview: real checkpoint output, drag to compare -->
+          <div class="hp" id="hero-preview" aria-label="Product preview using a real model output on an ARCADE test image">
+            <div class="hp-glow" aria-hidden="true"></div>
+            <div class="hp-window">
+              <div class="hp-bar">
+                <span class="hp-dots"><i></i><i></i><i></i></span>
+                <span class="hp-url">coronarycare &middot; case ARCADE-TEST &middot; Review</span>
+                <span class="hp-live"><i></i>real output</span>
+              </div>
+              <div class="hp-body">
+                <aside class="hp-side" aria-hidden="true">
+                  <span class="hp-side-h">Cases</span>
+                  <span class="hp-case on"><b>ARCADE-TEST-04</b><em>Analysed</em></span>
+                  <span class="hp-case"><b>ARCADE-TEST-11</b><em>Analysed</em></span>
+                  <span class="hp-case"><b>PT-CORO-4019</b><em>Waiting</em></span>
+                  <span class="hp-case"><b>ARCADE-TEST-27</b><em>Analysed</em></span>
+                </aside>
+                <div class="hp-main">
+                  <div class="hp-tabs" aria-hidden="true"><span>Overview</span><span>Source</span><span class="on">Review</span><span>Vessels</span><span>Verdicts</span><span>History</span></div>
+                  <div class="hp-stage">
+                    <div class="hp-compare" id="hp-compare" style="--pos:52%">
+                      <img src="/static/showcase/case1_1_raw.webp" alt="Raw ARCADE test angiogram" class="hp-img" decoding="async">
+                      <img src="/static/showcase/case1_4_trace.webp" alt="Model segmentation with centerline and lesion" class="hp-img hp-top" decoding="async">
+                      <div class="hp-handle" aria-hidden="true"><span></span></div>
+                      <div class="hp-scan" aria-hidden="true"></div>
+                      <div class="hp-loupe" aria-hidden="true" data-lx="0.4883" data-ly="0.2773" style="--lx:48.83%;--ly:27.73%"><div class="hp-loupe-in"><img src="/static/showcase/case1_4_trace.webp" alt=""></div><em>50%</em></div>
+                      <input type="range" min="0" max="100" value="52" class="hp-range" aria-label="Compare raw image and model output" oninput="document.getElementById('hp-compare').style.setProperty('--pos', this.value + '%')">
+                      <span class="hp-lab l">Raw angiogram</span><span class="hp-lab r">Model output</span>
+                    </div>
+                    <div class="hp-panel">
+                      <div class="hp-facts">
+                        <div><span>Dice vs expert</span><b data-count="0.874" data-dec="3">0.874</b></div>
+                        <div><span>Candidates</span><b data-count="5">5</b></div>
+                        <div><span>Max narrowing</span><b data-count="50" data-suffix="%">50%</b></div>
+                      </div>
+                      <div class="hp-cand" style="--d:.1s"><span class="hp-rank">#1</span><div><b>50%</b><em>tightest candidate &middot; circled red</em></div><svg viewBox="0 0 80 26" aria-hidden="true"><path d="M0 8 L14 7 L26 8 L34 15 L40 20 L46 15 L56 9 L80 8"/><path class="ref" d="M0 6 L80 6"/></svg></div>
+                      <div class="hp-cand" style="--d:.25s"><span class="hp-rank">#2</span><div><b>4 more</b><em>weaker candidates &middot; amber</em></div><svg viewBox="0 0 80 26" aria-hidden="true"><path d="M0 9 L20 9 L30 12 L40 15 L50 12 L62 9 L80 10"/><path class="ref" d="M0 7 L80 7"/></svg></div>
+                      <div class="hp-calib" style="--d:.4s"><b>About 1 in 5</b> candidates was a real lesion on the test split. Each one is a place to look, not a finding.</div>
+                      <div class="hp-verdict"><span class="ok">Confirm</span><span>Not a lesion</span><span>Unsure</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <span class="hp-float f1"><b>0.734</b> Dice on 300 unseen images</span>
+            <span class="hp-float f2"><b>Uncertainty</b> shown for every case</span>
+            <span class="hp-float f3"><b>0.8 s</b> median pipeline time on CPU</span>
+          </div>
+          <p class="hp-note">Real checkpoint output on an ARCADE test angiogram it never saw in training. The numbers in the panel come from this image. Drag the handle to compare.</p>
 
           <!-- Pipeline hub (Monad-style) -->
           <div class="cc-hub" aria-label="Pipeline: inputs flow through ingest, segment, trace and grade into outputs">
@@ -121,10 +198,10 @@
           </div>
 
           <div class="cc-stats">
-            <div class="cc-stat"><b>0.734</b><span>Dice &middot; ARCADE test</span></div>
-            <div class="cc-stat"><b>0.594</b><span>IoU &middot; 300 images</span></div>
-            <div class="cc-stat"><b>&asymp;0.6 s</b><span>Per image on CPU</span></div>
-            <div class="cc-stat"><b>45</b><span>Automated tests</span></div>
+            <div class="cc-stat"><b data-count="0.734" data-dec="3">0.734</b><span>Dice &middot; ARCADE test</span></div>
+            <div class="cc-stat"><b data-count="0.594" data-dec="3">0.594</b><span>IoU &middot; 300 images</span></div>
+            <div class="cc-stat"><b data-count="77.7" data-suffix="%">77.7%</b><span>Lesions found &middot; test split</span></div>
+            <div class="cc-stat"><b data-count="53">53</b><span>Automated tests</span></div>
           </div>
 
           <div class="cc-marquee">
@@ -372,10 +449,33 @@
               <div class="cc-metric"><span>IoU</span><b>0.594</b><div class="cc-bar"><i style="width:59.4%"></i></div></div>
               <div class="cc-metric"><span>Precision</span><b>0.772</b><div class="cc-bar"><i style="width:77.2%"></i></div></div>
               <div class="cc-metric"><span>Recall</span><b>0.720</b><div class="cc-bar"><i style="width:72%"></i></div></div>
-              <div class="cc-metric"><span>Tests in CI</span><b>45</b><div class="cc-bar"><i style="width:100%"></i></div></div>
+              <div class="cc-metric"><span>Specificity</span><b>0.992</b><div class="cc-bar"><i style="width:99.2%"></i></div></div>
             </div>
           </div>
-          <p class="cc-note"><b>What this does not show.</b>These figures measure vessel-mask overlap on 2D X-ray angiograms. The stenosis grade has not been validated against clinician reads, and there is no clinical validation.</p>
+
+          <!-- Lesion localisation vs a random baseline: the honest comparison -->
+          <div class="cc-lesion">
+            <div class="cc-lesion-head">
+              <span class="cc-eyebrow">Lesion localisation &middot; ARCADE stenosis test split</span>
+              <h3>Better than chance, with <em>too many false alarms</em></h3>
+              <p>300 images, 386 expert-marked lesions. Settings were chosen on the validation split and applied once here. The baseline puts the same number of flags at random points on the vessel centerline.</p>
+            </div>
+            <div class="cc-vs" role="table" aria-label="Detector versus random baseline">
+              <div class="cc-vs-row cc-vs-hd" role="row"><span role="columnheader"></span><span role="columnheader">Detector</span><span role="columnheader">Random</span></div>
+              <div class="cc-vs-row" role="row"><span role="rowheader">Recall</span>
+                <span><b>0.777</b><i class="cc-vs-bar"><i style="width:77.7%"></i></i></span>
+                <span class="muted"><b>0.639</b><i class="cc-vs-bar"><i style="width:63.9%"></i></i></span></div>
+              <div class="cc-vs-row" role="row"><span role="rowheader">Precision</span>
+                <span><b>0.203</b><i class="cc-vs-bar"><i style="width:20.3%"></i></i></span>
+                <span class="muted"><b>0.167</b><i class="cc-vs-bar"><i style="width:16.7%"></i></i></span></div>
+              <div class="cc-vs-row" role="row"><span role="rowheader">F1</span>
+                <span><b>0.321</b><i class="cc-vs-bar"><i style="width:32.1%"></i></i></span>
+                <span class="muted"><b>0.264</b><i class="cc-vs-bar"><i style="width:26.4%"></i></i></span></div>
+              <p class="cc-vs-foot">F1 gain over random: 95% bootstrap CI <b>[0.042, 0.071]</b>. 300 hits, 1,181 false alarms, 86 misses.</p>
+            </div>
+          </div>
+
+          <p class="cc-note"><b>What this does not show.</b>These figures measure vessel-mask overlap and lesion location on 2D X-ray angiograms from one public dataset. The narrowing percentage and CAD-RADS grade have no reference values in ARCADE and are not validated. There is no clinical validation. Full details are in <code>MODEL_CARD.md</code>.</p>
         </section>
 
         <!-- ARCHITECTURE BAND (Monad integrations-style) -->
@@ -517,133 +617,44 @@
       <!-- ================= DASHBOARD VIEW ================= -->
       <section id="dashboard-section" class="view-panel hidden">
 
-        <!-- Top Action Bar -->
-        <div class="dashboard-banner">
-          <div class="banner-info">
-            <span class="cc-eyebrow">Workspace</span>
-            <h2>Cases &amp; analysis</h2>
-            <p>Upload an angiogram, run the pipeline, review the evidence, export the report.</p>
-            <div class="cc-ws-flow"><span>Upload</span><span>Segment</span><span>Trace</span><span>Grade</span><span>Report</span></div>
-          </div>
-          <div class="banner-actions">
-            <button class="btn btn-secondary" onclick="showLandingView()">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-              <span>Product Overview</span>
+        <div class="ws">
+          <!-- Sidebar: cases -->
+          <aside class="ws-side" aria-label="Cases">
+            <button class="ws-new" onclick="openUploadModal()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+              New case
             </button>
-            <button class="btn btn-secondary" onclick="openModelComparisonModal()">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-              <span>Model Comparison</span>
-            </button>
-            <button class="btn btn-secondary" onclick="refreshCasesList()">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-              <span>Refresh</span>
-            </button>
-            <button class="btn btn-primary" onclick="openUploadModal()">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-              <span>New Case / Upload Scan</span>
-            </button>
-          </div>
-        </div>
+            <div class="ws-search">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input type="search" id="case-search-input" placeholder="Search cases" aria-label="Search cases" oninput="handleCaseSearch(event)">
+            </div>
+            <div class="ws-side-head">
+              <span>Cases</span>
+              <span id="cases-count-badge">0</span>
+            </div>
+            <div class="ws-list" id="case-list" role="listbox" aria-label="Case list">
+              <p class="ws-empty">Loading cases&hellip;</p>
+            </div>
+            <nav class="ws-links">
+              <button onclick="showWorkspaceHome()">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                Workspace home
+              </button>
+              <button onclick="openModelComparisonModal()">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+                Model evaluation
+              </button>
+              <button onclick="showLandingView()">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V21H3z"/></svg>
+                Product overview
+              </button>
+            </nav>
+          </aside>
 
-        <!-- SaaS KPI Metrics Ribbon -->
-        <div class="saas-metrics-ribbon">
-          <div class="metric-card">
-            <div class="metric-icon" style="background: rgba(142,182,155,0.15); color: var(--primary);"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></div>
-            <div class="metric-content">
-              <span class="metric-label">Studies Ingested</span>
-              <span class="metric-number" id="kpi-total-cases">0</span>
-              <span class="metric-sub">CCTA & ICA Scans</span>
-            </div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-icon" style="background: rgba(244,63,94,0.15); color: var(--rose);"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>
-            <div class="metric-content">
-          <span class="metric-label">Completed Analyses</span>
-              <span class="metric-number" id="kpi-critical-cases" style="color:var(--rose);">0</span>
-          <span class="metric-sub">Case analysis status</span>
-            </div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-icon" style="background: rgba(142,182,155,0.15); color: var(--emerald);"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a14 14 0 0 1 0 18M3 12h18"/></svg></div>
-            <div class="metric-content">
-          <span class="metric-label">Model Checkpoint</span>
-          <span class="metric-number" id="kpi-model-status">Checking</span>
-          <span class="metric-sub" id="kpi-model-note">Clinical validation not established</span>
-            </div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-icon" style="background: rgba(142,182,155,0.15); color: var(--indigo);"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
-            <div class="metric-content">
-          <span class="metric-label">Review Standard</span>
-              <span class="metric-number">CAD-RADS 2.0</span>
-          <span class="metric-sub">Clinician confirmation required</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Cases Table & Viewer Grid -->
-        <div class="dashboard-grid">
-          
-          <!-- Left Column: Cases Table -->
-          <div class="card cases-card">
-            <div class="card-header">
-              <div class="card-title">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                <span>Active Patient Cases</span>
-              </div>
-              <span class="badge badge-count" id="cases-count-badge">0 Cases</span>
-            </div>
-
-            <!-- Real-time Live Filter Search -->
-            <div class="search-filter-bar">
-              <div class="search-box">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <input type="text" id="case-search-input" placeholder="Quick filter by Case ID, Patient, Modality..." oninput="handleCaseSearch(event)">
-              </div>
-            </div>
-
-            <div class="table-container">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Case ID</th>
-                    <th>Patient (Anonymized)</th>
-                    <th>Modality</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="cases-tbody">
-                  <!-- Populated via JS -->
-                  <tr>
-                    <td colspan="5" class="empty-state">Loading cases from database...</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- Right Column: Case Inspection & Preprocessing Panel -->
-          <div class="card inspect-card" id="inspect-card">
-            <div class="card-header">
-              <div class="card-title">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                <span id="inspect-title">Case Inspection & Preprocessing</span>
-              </div>
-              <div id="inspect-actions">
-                <!-- Action button to run analysis -->
-              </div>
-            </div>
-
-            <div class="inspect-body" id="inspect-body">
-              <div class="empty-selection">
-                <div class="empty-icon"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div>
-                <h3>Select a Case from the List</h3>
-                <p>Click on any case on the left to view DICOM metadata, inspect the preprocessing pipeline, and execute Attention U-Net stenosis quantification.</p>
-              </div>
-            </div>
-          </div>
-
+          <!-- Main: workspace home, or the selected case -->
+          <section class="ws-main" id="inspect-card" aria-live="polite">
+            <div id="inspect-body"><p class="ws-empty">Loading workspace&hellip;</p></div>
+          </section>
         </div>
 
       </section>
@@ -802,9 +813,12 @@
 
   </div>
 
-  <script src="/static/app.js"></script>
-  <script src="/static/theme.js"></script>
-  <script src="/static/scroll-vessel.js"></script>
-  <script src="/static/showcase.js"></script>
+  <script src="/static/app.js?v=20261203f"></script>
+  <script src="/static/theme.js?v=20261203f"></script>
+  <script src="/static/scroll-vessel.js?v=20261203f"></script>
+  <script src="/static/showcase.js?v=20261203f"></script>
+  <script src="/static/motion.js?v=20261203f"></script>
+  <script src="/static/parallax.js?v=20261203f"></script>
+  <script src="/static/mascot.js?v=20261203f"></script>
 </body>
 </html>

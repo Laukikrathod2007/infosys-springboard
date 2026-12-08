@@ -1,0 +1,38 @@
+/* Pip v2: layer, character, speech bubble. Motion is computed in mascot.js. */
+.pip2 { position: fixed; inset: 0; z-index: 90; pointer-events: none; overflow: hidden; }
+.pip2.off, .pip2.gone, .pip2-summon.off { display: none !important; }
+
+.pip2-char { position: absolute; left: 0; top: 0; pointer-events: auto; cursor: grab; touch-action: none; user-select: none;
+  will-change: transform; -webkit-tap-highlight-color: transparent; filter: drop-shadow(0 6px 10px rgba(92,20,25,.18)); }
+.pip2-char:active { cursor: grabbing; }
+.pip2-char svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.pip2-char:focus-visible { outline: 2px solid #235347; outline-offset: 2px; border-radius: 18px; }
+
+.pip2-bubble { position: absolute; left: 0; top: 0; width: max-content; max-width: min(290px, calc(100vw - 24px)); pointer-events: none; will-change: transform; }
+.pip2-card { position: relative; padding: 12px 14px 10px; border-radius: 16px; background: rgba(251,253,251,.96); backdrop-filter: blur(10px);
+  border: 1px solid #D3E3D7; box-shadow: 0 24px 48px -26px rgba(5,31,32,.6), 0 2px 6px -3px rgba(5,31,32,.2); color: #0B2B26;
+  opacity: 0; transform: scale(.86) translateY(6px); transition: opacity .22s ease, transform .35s cubic-bezier(.2,1.5,.4,1); }
+.pip2-bubble[data-side="right"] .pip2-card { transform-origin: 0 80%; }
+.pip2-bubble[data-side="left"] .pip2-card { transform-origin: 100% 80%; }
+.pip2-bubble.on { pointer-events: auto; }
+.pip2-bubble.on .pip2-card { opacity: 1; transform: none; }
+.pip2-card::after { content: ""; position: absolute; bottom: 18px; width: 12px; height: 12px; background: inherit; border: 1px solid #D3E3D7; transform: rotate(45deg); }
+.pip2-bubble[data-side="right"] .pip2-card::after { left: -7px; border-right: 0; border-top: 0; }
+.pip2-bubble[data-side="left"] .pip2-card::after { right: -7px; border-left: 0; border-bottom: 0; }
+.pip2-text { margin: 0; font: 500 .85rem/1.5 var(--sans, system-ui); min-height: 2.6em; }
+.pip2-actions { display: flex; gap: 6px; margin-top: 8px; }
+.pip2-actions button { border: 1px solid #D3E3D7; background: #F1F7F2; color: #2F4A42; border-radius: 999px; padding: 5px 11px; font: 600 .72rem var(--sans, system-ui); cursor: pointer; transition: transform .12s, background .15s; }
+.pip2-actions button:hover { background: #E4EFE6; transform: translateY(-1px); }
+.pip2-actions .pip2-next { background: #0B2B26; color: #DAF1DE; border-color: #0B2B26; }
+.pip2-actions button:focus-visible { outline: 2px solid #235347; outline-offset: 2px; }
+
+.pip2-summon { position: fixed; right: 18px; bottom: 18px; z-index: 90; width: 48px; height: 48px; border-radius: 50%; border: 1px solid #F1C9C3;
+  background: #FFF6F4; color: #E5484D; display: none; place-items: center; cursor: pointer; box-shadow: 0 14px 30px -16px rgba(92,20,25,.55); }
+.pip2-summon.visible { display: grid; animation: pip2-pop .45s cubic-bezier(.2,1.6,.4,1); }
+.pip2-summon svg { width: 22px; height: 22px; animation: pip2-beat 1.15s ease-in-out infinite; }
+.pip2-summon:focus-visible { outline: 2px solid #235347; outline-offset: 3px; }
+@keyframes pip2-beat { 0%, 100% { transform: scale(1); } 10% { transform: scale(1.14); } 22% { transform: scale(.98); } 32% { transform: scale(1.08); } }
+@keyframes pip2-pop { from { opacity: 0; transform: scale(.3); } }
+
+@media print { .pip2, .pip2-summon { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { .pip2-card { transition: opacity .2s; transform: none !important; } .pip2-summon svg { animation: none; } }
