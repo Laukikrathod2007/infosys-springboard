@@ -21,6 +21,20 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 
 router = APIRouter(prefix="/reports", tags=["Clinical Report Generation"])
 
+
+def _latest_analysis(case_id: int, db: Session) -> Analysis:
+    """Return the most recent analysis for a case, breaking same-second ties by id."""
+    analysis = (
+        db.query(Analysis)
+        .filter(Analysis.case_id == case_id)
+        .order_by(Analysis.created_at.desc(), Analysis.id.desc())
+        .first()
+    )
+    if not analysis:
+        raise HTTPException(status_code=404, detail="No analysis found for this case.")
+    return analysis
+
+
 @router.get("/json/{case_uid}")
 def export_json_report(
     case_uid: str,
@@ -29,10 +43,7 @@ def export_json_report(
 ):
     """Generates structured JSON clinical analysis report."""
     case = get_accessible_case(case_uid, db, current_user)
-
-    analysis = db.query(Analysis).filter(Analysis.case_id == case.id).order_by(Analysis.created_at.desc()).first()
-    if not analysis:
-        raise HTTPException(status_code=404, detail="No analysis found for this case.")
+    analysis = _latest_analysis(case.id, db)
 
     report = {
         "report_type": "Quantitative Coronary Artery Stenosis Analysis",
@@ -61,10 +72,7 @@ def export_csv_report(
 ):
     """Exports detected stenotic lesions as a CSV table for medical research cohorts."""
     case = get_accessible_case(case_uid, db, current_user)
-
-    analysis = db.query(Analysis).filter(Analysis.case_id == case.id).order_by(Analysis.created_at.desc()).first()
-    if not analysis:
-        raise HTTPException(status_code=404, detail="No analysis found for this case.")
+    analysis = _latest_analysis(case.id, db)
 
     csv_output = io.StringIO(newline="")
     writer = csv.writer(csv_output)
@@ -93,10 +101,7 @@ def export_pdf_report(
 ):
     """Generates a formal clinical decision-support PDF report with CAD-RADS consensus scoring."""
     case = get_accessible_case(case_uid, db, current_user)
-
-    analysis = db.query(Analysis).filter(Analysis.case_id == case.id).order_by(Analysis.created_at.desc()).first()
-    if not analysis:
-        raise HTTPException(status_code=404, detail="No analysis found for this case.")
+    analysis = _latest_analysis(case.id, db)
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(

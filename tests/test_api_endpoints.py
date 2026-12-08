@@ -128,3 +128,25 @@ def test_e2e_case_ingest_analysis_and_export(auth_headers):
     assert pdf_res.status_code == 200
     assert "application/pdf" in pdf_res.headers["content-type"]
     assert pdf_res.content.startswith(b"%PDF-"), "Generated content is not a valid PDF file"
+
+
+def test_latest_analysis_returns_newest_run_on_rerun(auth_headers):
+    """Back-to-back analysis runs within the same second must return the latest run."""
+    files = {"file": ("rerun_slice.dcm", make_test_dicom_bytes(), "application/octet-stream")}
+    create_res = client.post(
+        "/api/v1/cases/upload",
+        data={"patient_id": "PT-RERUN-001", "imaging_modality": "CT"},
+        files=files,
+        headers=auth_headers,
+    )
+    assert create_res.status_code == 201
+    case_uid = create_res.json()["case_uid"]
+
+    first = client.post(f"/api/v1/analysis/run/{case_uid}", headers=auth_headers)
+    second = client.post(f"/api/v1/analysis/run/{case_uid}", headers=auth_headers)
+    assert first.status_code == 200 and second.status_code == 200
+    assert second.json()["id"] > first.json()["id"]
+
+    latest = client.get(f"/api/v1/analysis/case/{case_uid}", headers=auth_headers)
+    assert latest.status_code == 200
+    assert latest.json()["id"] == second.json()["id"]

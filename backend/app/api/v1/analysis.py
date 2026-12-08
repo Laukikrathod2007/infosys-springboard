@@ -136,7 +136,12 @@ def get_latest_analysis_for_case(
     """Retrieves the latest AI analysis findings for a case."""
     case = get_accessible_case(case_uid, db, current_user)
 
-    analysis = db.query(Analysis).filter(Analysis.case_id == case.id).order_by(Analysis.created_at.desc()).first()
+    analysis = (
+        db.query(Analysis)
+        .filter(Analysis.case_id == case.id)
+        .order_by(Analysis.created_at.desc(), Analysis.id.desc())
+        .first()
+    )
     if not analysis:
         raise HTTPException(status_code=404, detail="No analysis found for this case. Run analysis first.")
 
