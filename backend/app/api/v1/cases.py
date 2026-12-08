@@ -3,8 +3,10 @@ API v1: Patient & Case Management Endpoints
 Handles case creation, DICOM image upload, and case retrieval.
 """
 
+import io
 import os
 import uuid
+import numpy as np
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
 from sqlalchemy.orm import Session
@@ -64,7 +66,7 @@ async def upload_case_image(
             )
     contents = b"".join(chunks)
 
-    # ── DICOM de-identification (HIPAA §164.312) ───────────────────────────
+    # ── DICOM de-identification (HIPAA §164.312) & non-DICOM content check ──
     if extension == ".dcm":
         try:
             contents = DicomLoader.deidentify_dicom_bytes(contents, patient_id)
@@ -73,6 +75,13 @@ async def upload_case_image(
         except Exception as exc:
             logger.error(f"DICOM de-identification error: {exc}")
             raise HTTPException(status_code=422, detail="DICOM de-identification failed — file may be malformed.") from exc
+    elif extension == ".npy":
+        try:
+            arr = np.load(io.BytesIO(contents), allow_pickle=False)
+        except Exception as exc:
+            raise HTTPException(status_code=422, detail="Uploaded NumPy file is invalid or uses disallowed pickle data.") from exc
+        if arr.ndim not in (2, 3) or arr.size == 0:
+            raise HTTPException(status_code=422, detail="Uploaded NumPy array must be a non-empty 2D or 3D image.")
 
     case_uid = f"CASE-{uuid.uuid4().hex[:8].upper()}"
     saved_filename = f"{case_uid}{extension}"
